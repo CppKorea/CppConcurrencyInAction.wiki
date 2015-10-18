@@ -1,0 +1,1 @@
+Chapter 05, The C++ memory model and operations on atomic types
