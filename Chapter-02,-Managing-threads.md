@@ -1,1 +1,1 @@
-Chapter 2, Managing threads
+Chapter 02, Managing threads
