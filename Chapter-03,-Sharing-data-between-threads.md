@@ -91,7 +91,9 @@ class X
 		- std::lock_guard 가 아닌 std::unique_lock 을 사용시 flag 가 적절히 갱신되어야 하기 때문입니다.
 	- 때문에 만약 std::lock_guard 가 당신의 *needs* 를 충분히 만족시킨다면, 
 	std::lock_guard 를 먼저 써 보시길 권장합니다.  
-		- 즉 std::unique_lock 이 이러한 추가적인 *flexibility* 를 필요로 하여 task at hand 보다 유용한 경우가 있다는 말입니다.  ??
+		- That said, there are cases where std::unique_lock is better fit for the task at hand, 
+		because you need to make use of the additional flexibility.
+		- 즉 이 말은 std::unique_lock 의 추가적인 *flexibility* 를 활용할 필요가 있기 때문에, unique_lock 이 task at hand 보다 유용한 경우가 있다는 말 입니다.  ??
 
 	
 - 이 예제는 앞에서 이미 보았던 *deferred locking* 입니다; 또 다른 케이스는 lock 에 대한 소유권이 다른 scope 로 이동하는 예입니다.
@@ -663,69 +665,39 @@ public:
 };
 ```
 
-In listing 3.13, find_entry() uses an instance of boost::shared_lock<> to protect it for shared, read-only access (1) ; 
-listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용하여, 공유, (1) read-only 접근 를 합니다.
-
-
-multiple threads can therefore call find_entry() simultaneously without problems. 
+listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용하여, 공유, (1) read-only 접근을 보호 합니다.
 그렇기 때문에 다른 멀티 스레드들도 문제 없이 find_entry() 를 동시적으로 호출 가능합니다.
-
-
-On the other hand, update_or_add_entry() uses an instance of std::lock_guard<> to provide exclusive access while the table is updated (2) ; 
 반면에, update_or_add_entry() 는 std::lock_guard<> 인스턴스를 사용하는데, 이는 테이블이 (2) 갱신되는 동안 배타적인 접근을 제공합니다;
-
-
-not only are other threads prevented from doing updates in a call update_or_add_entry() , but threads that call find_entry() are blocked too.
 이는 다른 스레드가 update_or_add_entry() 를 호출하여 데이터를 갱신하는 것을 방지할뿐만 아니라, find_entry() 를 호출하는 다른 스레드 모두를 블록합니다.
-
 
 
 ### 3.3.3 Recursive locking
 
-With std::mutex , it’s an error for a thread to try to lock a mutex it already owns, and attempting to do so will result in undefined behavior. However, in some circumstances it would be desirable for a thread to reacquire the same mutex several times without having first released it. 
-std::mutex 에서는, mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다, 그리고 이는 정의되지 않은 결과를 발생시킬 것 입니다. 하지만, 스레드가 같은 mutex 를 기존 lock 의 해제 없이 얻어야 하는 상황이 있습니다. 
+std::mutex 에서는, mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다, 그리고 *undefined behavior* 를 발생시킬 것 입니다. 하지만, 스레드가 같은 mutex 를 첫 번째 획득한 lock 의 해제 없이 재획득 해야만 하는 상황이 있습니다. 
+이런 경우를 위해, C++ 표준 라이브러리는 std::recursive_mutex 를 제공합니다. 
+	- std::mutex 와 동일한 기능을 하지만, 
+	같은 스레드의 단일 인스턴스에 대해서 반복적으로  lock 을 획득 할 수 있습니다.
+	- 다른 스레드 mutex 의 lock 을 획득하기 위해선 당신이 획득한 모든 lock 을 해제해야 합니다. 
+		- lock() 을 세번 호출했다면, unlock() 역시 3번 호출해야 합니다.
+
+올바른 std::lock_gurad<std::recursivd_mutex> 와 std::unique_lock<std::recursive_mutex> 의 사용은 이러한 문제를 해결합니다. 
+만약 recursive mutex 를 사용하기 원한다면, 설계를 바꿔야 할 것입니다.
 
 
-For this purpose, the C++ Standard Library provides std::recursive_mutex . It works just like std::mutex , except that you can acquire multiple locks on a single instance from the same thread. 
-이런 경우를 위해, C++ 표준 라이브러리는 std::recursive_mutex 를 제공합니다. 이거는 std::mutex 와 동일한 기능을 하지만, 같은 스레드의 단일 인스턴스에 대해서 반복적으로  lock 을 획득 할 수 있습니다.
-
-
-You must release all your locks before the mutex can be locked by another thread, so if you call lock() three times, you must also call unlock() three times.  
-다른 스레드의 mutex 를 lock 하기 위해선 당신이 획득한 모든 lock 을 해제해야 합니다. 만약 lock() 을 세번 호출했다면, unlock() 역시 3번 호출해야 합니다.
-
-
-
-Correct use of std::lock_guard <std::recursive_mutex> and std::unique_lock<std::recursive_mutex> will handle this for you.  
-올바른 std::lock_gurad<std::recursivd_mutex> 와 std::unique_lock<std::recursive_mutex> 의 사용은 이러한 문제를 해결합니다.
-
-
-Most of the time, if you think you want a recursive mutex, you probably need to change your design instead.  
-만약 당신이 recursive mutex 를 사용하기 원한다면, 당신의 디자인을 바꿔야 할 것입니다.
-
-
-A common use of recursive mutexes is where a class is designed to be accessible from multiple threads concurrently, so it has a mutex protecting the member data.   
 일반적으로  recursive mutex 는 클래스에서 멤버 데이터에 대한 멀티 스레드의 동시적 접근으로부터 보호하기 위해 사용합니다.
 
 
 Each public member function locks the mutex, does the work, and then unlocks the mutex. However, sometimes it’s desirable for one public member function to call another as part of its operation. In this case, the second member function will also try to lock the mutex, thus leading to undefined behavior. 
-각각의 퍼블릭 멤버 함수는 mutex 를 lock 합니다. 그리고 mutex 를 unlock 합니다. 하지만 때때로, 하나의 퍼블릭 멤버 함수가 오퍼레이션의 한 일부분으로 서 불려지기를 원합니다. 이런 케이스에서, 두번째 멤버 함수는 mutex 에 lock 을 시도하고, 이로인해 정의 되지 않은 결과로 이끕니다.
+각각의 퍼블릭 멤버 함수는 mutex 를 lock 그리고 unlock 합니다. 하지만 때때로, 하나의 퍼블릭 멤버 함수가 오퍼레이션의 한 일부분으로 다른 함수를 호출해야 할 때가 있습니다. 이런 상황에서, 두번째 멤버 함수는 mutex 에 lock 을 시도하게 되고, 이로인해 *undefine behavior* 가 발생합니다.
 
 
-
-The quick-and-dirty solution is to change the mutex to a recursive mutex.  
-quick-and-dirty 한 해결 방법은 mutex 를 recursive mutex 로 바꾸는 것 입니다.
-
-
-This will allow the mutex lock in the second member function to succeed and the function to proceed.
+*quick-and-dirty* 한 해결 방법은 mutex 를 recursive mutex 로 바꾸는 것 입니다.
 이것은 mutex lock 이 두번째 멤버 함수에 성공하고, 이 함수가 진행을 계속 하는 것을 허용합니다.
-
-
-However, such usage is not recommended, because it can lead to sloppy thinking and bad design.  
-하지만, 이러한 방법은 추천할 만한 방법은 아닌데, 안좋은 설계와 엉성한 생각으로 이끌 수 있기 때문입니다.
+하지만, 이 방법은 추천할 만한 방법은 아닌데, 안좋은 설계와 *sloppy* 한 생각으로 이끌 수 있기 때문입니다.
 
 
 In particular, the class invariants are typically broken while the lock is held, which means that the second member function needs to work even when called with the invariants broken. 
-클래스의 invariants 는 전형적으로  lock 이 유지되는 동안에 broken 되는데, 이것은 두번째 멤버 함수는 invariants 가 broken 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
+클래스의 *invariants* 는 전형적으로  lock 이 유지되는 동안에 broken 되는데, 이것은 두번째 멤버 함수는 invariants 가 broken 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
 
 
 It’s usually better to extract a new private member function that’s called from both member functions, which does not lock the mutex (it expects it to already be locked). 
@@ -745,12 +717,12 @@ You can then think carefully about the circumstances under which that new functi
 
 또 데드락을 피하는 몇가지 테크닉인 소유권 이전과 적절한 locking 범위를 선택하는 이슈를 간단히 살펴보았습니다.
 마지막으로, 대안 방법인 특정 상황에서 제공하는 데이터 보호 기능인 std::call_once() 와 boost::shared_mutex 와 같은 기능을 다뤘습니다.  
-하지만 한가지 아직 다루지 않은 이슈가 있는데, 이것은 다른 스레드 부터의 입력을 기다리는 것 입니다.  
+하지만 한가지 아직 다루지 않은 이슈가 있는데, 이것은 다른 스레드 부터의 입력을 기다리는 경우 입니다.
 	
 스레드 안정적인 스택이 있습니다. 만약 스택이 비어있다면 예외상황을 일으킬 것이고, 
 한 스레드는 다른 스레드가( 스레드 안정적인 스택의 다른 주요 사용자 ) 스택에 데이터를 넣기를 기다리고 있습니다, 
-이 경우 스레드는 데이터를 반복적으로 pop 하는 것을 시도하고, 만약 에러가 발생하면 재시도를 합니다
-이런 소비적인 작업은 어떤 실제적인 작업을 진행하지 않고, 검사를 수행하는데에만 시간을 허비합니다.
+이 경우 스레드는 데이터를 반복적으로 pop 하는 것을 시도하고, 만약 에러가 발생하면 재시도를 합니다.  
+이런 소비적인 작업은 어떠한 실제적인 작업은 진행하지 않고, 검사를 수행하는데에만 시간을 허비합니다.
 실제로, 실행중인 시스템에서 일정하고 주기적인 검사는 다른 스레드의 작업을 방해할 수 있습니다.
 이 때 필요한 것은 다른 스레드가 작업을 완료시킬때 CPU 의 자원 소비없이 기다리는 방법 입니다.
 
