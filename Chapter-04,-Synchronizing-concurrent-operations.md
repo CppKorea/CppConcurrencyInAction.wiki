@@ -1,20 +1,29 @@
 # Chap 04 : 병렬적인 연산들의 동기화
 
-> Synchronizing concurrent operations에 대한 번역입니다.
+> Synchronizing concurrent operations에 대한 번역.  
+> * 김 선민  
+> * 박 동하 |  [Dong Ha. Park](https://github.com/luncliff "github profile") |  <luncliff@gmail.com>
+
+현재 번역은 '진행 중'입니다.
+
+---
 
 ## 1. 특정 이벤트 또는 조건 대기
 
-> Section 4.1 : Waiting for Event
+> Section 4.1 : Waiting for Event  
 > On-work
+
 
 ## 2. future를 사용한 1회성 이벤트 대기
 
-> Section 4.2 : Waiting for One-off events with futures
+> Section 4.2 : Waiting for One-off events with futures  
 > On-work
+
 
 ## 3. 시간 제한을 이용한 대기
 
-> Section 4.3 : Waiting with a time limit
+> Section 4.3 : Waiting with a time limit  
+> 교정 대기 중
 
 앞서 언급한 블럭 함수들은 이벤트가 발생할때까지 스레드를 무기한 정지시킵니다. 대부분의 경우 이건 문제가 되지 않죠. 하지만 몇몇 경우에, 얼마나 기다릴 것인가 라는 시간제한을 두고 싶을 수 있을 겁니다. 이런 기능이 있다면 "난 아직 살아있어" 같은 형태의 프로세스 상호간 메세징이나, 유저가 기다리는 것을 포기하고 Cancel버튼을 눌렀을때 종료시키는 것도 가능할 겁니다.
 
@@ -34,7 +43,7 @@ C++ 표준 라이브러리에서, clock은 시간정보를 표현하는데 사�
 
 현재시각은 정적 멤버함수인 now()를 호출해서 얻을 수 있습니다. 가령, `std::chrono::system_clock::now()`는 `system_clock`의 현재시간을 반환하죠. 이 시점(time point)의 타입은 `time_point` 멤버로 정해져 있습니다. 그러니 `some_clock::now()`의 타입은 `some_clock::time_point` 인거죠.
 
-// tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다.
+> tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다.
 
 측정 주기(tick period)는 '초'단위의 '분수'로 정의됩니다. 이 분수는 clock의 period멤버 typedef에 전달되죠. 가령, 초당 25회 측정되는 시계의 주기는 `std::ratio<1,25>`로 표기됩니다. 반면에 2.5초마다 1회 측정되는 경우는 `std::ratio<5,2>`로 표시되죠. 만약 측정 주기가 실행시간(runtime)까지 알 수 없거나, 프로그램(Application)의 실행 도중에 달라질 수 있으면, 측정 주기(tick period)는 가능한 가장 짧은 측정 주기의 평균값으로 결정됩니다. 또는 라이브러리의 작성자가 적합하다고 지정한 값을 가지게 되죠. 관측된(observed) 측정 주기가 정의된 주기와 일치한다는 것은 보장할 수 없습니다.
 
@@ -51,23 +60,32 @@ duration은 '시간'을 지원하는 부분들 중 가장 단순합니다. `std:
 
 기간들 간의 변환은 값의 버림이 요구되지 않는 한(더 적은 '정밀도'로의 narrowing이 아닌 한)묵시적으로 이루어집니다. 때문에 시간에서 초로 변환하는 것은 괜찮지만, 초에서 시간으로 변환하는 것은 묵시적으로 이루어지지 않죠.) 명시적으로 변환하는 것은 `std::duration_cast<>`를 통해서 할 수 있습니다.
 
-    ` std::chrono::milliseconds ms(54802);`
-    ` std::chrono::seconds s = std::chrono::duration_cast<std::chrono::seconds> (ms)`
-    ` // 밀리 초에서 초 단위로의 변환. 정밀도가 감소하기 때문에 명시적 변환이 필요하다.`
+```
+std::chrono::milliseconds ms(54802);
+std::chrono::seconds s = std::chrono::duration_cast<std::chrono::seconds> (ms)
+// 밀리 초에서 초 단위로의 변환. 정밀도가 감소하기 때문에 명시적 변환이 필요하다.
+```
 
-이 결과값은 반올림되기 보다는 버려집니다(truncation). 그러니 위 예시에서 s는 (반올림 값인 55가 아니라) 54라는 값을 가지게 되죠. 
+이 결과값은 반올림되기 보다는 버려집니다(truncation). 그러니 위 예시에서 `s`는 (반올림 값인 55가 아니라) 54라는 값을 가지게 되죠. 
 
 Duration(기간)은 산술연산도 지원합니다. 그러니 당신이 원한다면 duration 간의 덧셈, 뺄셈이나 상수와의 곱셉, 나눗셈이 가능하죠. 그러니 5*`seconds(1)`은 `seconds(5)` 또는 `minutes(1) - seconds(55)`와 같습니다. duration에서 단위 수(서수)는 count() 멤버 함수를 사용해서 얻을 수 있습니다. 그러니 `std::chrono::milliseconds(1234).count()`는 1234인 것이죠. 
 
 Duration-based(기간을 사용한) 대기는 `std::chrono::duration<>` 개체(instance)를 필요로 합니다. 예컨대, 당신이 future가 준비되기까지 최대 35 밀리초간 대기한다면, 이런식으로 표현할 수 있습니다. 
 
-    ` std::future<int> f= std::async(some_task);`
-    ` if(f.wait_for(std::chrono::milliseconds(35))==std::future_status::ready)`
-    ` {`
-    `    do_something(f.get());`
-    ` }`
+```
+std::future<int> f = std::async(some_task);
+if( f.wait_for( std::chrono::milliseconds(35) ) == std::future_status::ready )
+{
+   do_something( f.get() );
+}
+```
 
-wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지를 반환합니다. 이 경우, 당신은 future를 기다리고 있을 겁니다. 그러니 wait함수는 timeout이 발생해 `std::future_status::timeout`을 반환하거나, future변수가 준비되어서 `std::future_status::ready`를 반환하거나, future의 task가 deferred되어서 `std::future_status::deferred`를 반환합니다. duration-based 대기에서 duration은 라이브러리 내부의 `steady_clock`을 이용해서 측정됩니다. 그러니 35밀리초는 elapsed time의 35 밀리초를 의미하죠. system clock이 대기시간동안 조정되었더라도 말이죠.
+wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지를 반환합니다. 이 경우, 당신은 future를 기다리고 있을 겁니다.  
+그러니 wait함수는  
+timeout이 발생해 `std::future_status::timeout`을 반환하거나,  
+future변수가 준비되어서 `std::future_status::ready`를 반환하거나,  
+future의 task가 deferred되어서 `std::future_status::deferred`를 반환합니다.  
+duration-based 대기에서 duration은 라이브러리 내부의 `steady_clock`을 이용해서 측정됩니다. 그러니 35밀리초는 elapsed time의 35 밀리초를 의미하죠. system clock이 대기시간동안 조정되었더라도 말이죠.
 
 > 앞서 `system_clock`은 steady하지 않을 수 있다는 점을 언급했고, 그렇기 때문에 라이브러리 내에 정의된 `steady_clock`을 통해서만 duration을 계산한다는 의미로 해석됩니다.
 
@@ -86,49 +104,59 @@ wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지
 
 물론, 하나의 시점에서 다른 시점을 뺄 수도 있습니다. 이 때 결과는 두 시점의 시간 간격을 duration 값으로 반환해주죠. 이 연산은 코드블럭의 시간을 계산하는 데 유용하게 쓰일 수 있습니다. 예를 들어보죠.
 
-    `auto start = std::chrono::high_resolution_clock::now();`
-    `do_something();`
-    `auto stop = std::chrono::high_resolution_clock::now();`
-    `std::cout << "do_something() took "`
-    `   << std::chrono::duration<double,std::chrono::seconds>(stop-start).count() << " seconds" `
-    `   << std::endl;`
+```
+
+auto start = std::chrono::high_resolution_clock::now();
+do_something();
+auto stop = std::chrono::high_resolution_clock::now();
+
+std::cout << "do_something() took "
+   << std::chrono::duration<double, std::chrono::seconds>(stop-start).count() 
+   << " seconds" << std::endl;
+
+// Start와 Stop의 시간차를 duration<> 템플릿을 사용해 인스턴스화. 
+// double 자료형으로 저장되며, 측정단위는 second(초).
+```
 
 `std::chrono::time_point<>` 인스턴스의 clock 파라미터는 epoch의 정의 뿐만 아니라 다른 기능도 합니다. absolute timeout을 가지는 wait함수로 time point의 인스턴스를 넘겨주게 되면, 넘겨준 파라미터는 시간을 측정하는데 사용되죠. 이러한 특징은 시간이 바뀔때 중요한 결과로 이어집니다. wait함수는 이 시간 변화를 추적해서 now()함수가 넘겨받은 timeout 시점 보다 늦지 않는한 반환하지 않기 때문이죠. 만약 그 clock이 앞서 조정되었다면, (파라미터로 전달하기 전에 조정되었다면) wait 함수의 총 대기 시간(`steady_clock`으로 측정했을 때)을 단축시킬 수 있습니다.  그리고 만약 wait 함수에 전달된 이후에 조정되었다면, wait 함수의 총 대기시간을 증가시키게 되죠.
 
 (wait 함수에 파라미터로 넘겨준다는 점으로 미루어) 예상하셨겠지만, time point는 wait함수의 `_until` 파생형과 같이 사용되기도 합니다. 일반적인 사용예시는 프로그램에서 고정된 시점에서부터 `some-clock::now()`로부의 시간 차(offset)계산입니다. system time과 연동된 time point는 `time_t`에서 `std::chrono::system_clock::to_time_point()` 정적 멤버 함수를 호출하는 것으로 획득할 수 있습니다. 이 값은 사용자에게 가시적인 시간(user-visible time)에 연산을 스케줄링하는데 사용되죠. 예를 들자면, 만약 어떤 condition-variable과 관련된 이벤트의 발생까지 최대 500밀리초 동안 대기한다고 하면, 아마 이런 코드를 작성하게 될 겁니다.
 
-    `// <Listing 4.11>`
-    `#include <condition_variable>`
-    `#include <mutex>`
-    `#include <chrono>`
-    `std::condition_variable cv;`
-    `bool done;`
-    `std::mutex m;`
-    `bool wait_loop()`
-    `{`
-    `   auto const timeout= std::chrono::steady_clock::now()+`
-    `   std::chrono::milliseconds(500);`
-    `   std::unique_lock<std::mutex> lk(m);`
-    `   while(!done)`
-    `   {`
-    `      if(cv.wait_until(lk,timeout)==std::cv_status::timeout)`
-    `      break;`
-    `   }`
-    `   return done;`
-    `}`
+```
+// <Listing 4.11>
+#include <condition_variable>
+#include <mutex>
+#include <chrono>
+std::condition_variable cv;
+bool done;
+std::mutex m;
+    
+bool wait_loop()
+{
+   auto const timeout = std::chrono::steady_clock::now()
+                        + std::chrono::milliseconds(500);
+   std::unique_lock<std::mutex> lk(m);
+   while(!done)
+   {
+      if( cv.wait_until( lk, timeout ) == std::cv_status::timeout )
+         break;
+   }
+   return done;
+}
+```
 
-제한된 시간동안 condition variable을 기다린다면 이런 방법을 권장합니다. 만약 당신이 wait함수로 전제조건(predicate)를 넘기지 않는다면 말이죠. 이 방법으로, 루틴(loop)의 전체 길이는 제한됩니다. 4.1.1에서 보았듯이, spurious wakeup을 다루기 위해선, predicate없이 condition variable을 쓸때는 loop를 사용해야 합니다.  만약 `wait_for()` 함수가 루프 안에서 사용된다면,  spuriois wake가 발생하기 전까지 거의 최대 길이만큼 대기할 수도 있습니다. 그리고 다음 wait time이 시작되죠. 이렇게 되면 몇번이고 대기를 반복하기 때문에 전체 대기시간은 무기한으로 길어집니다.
+제한된 시간동안 condition variable을 기다린다면 이런 방법을 권장합니다. 만약 당신이 wait함수로 전제조건(predicate)를 넘기지 않는다면 말이죠. 이 방법으로, 루틴(loop)의 전체 길이는 제한됩니다. 4.1.1에서 보았듯이, spurious wakeup을 다루기 위해선, predicate없이 condition variable을 쓸때는 loop를 사용해야 합니다.  만약 `wait_for()` 함수가 루프 안에서 사용된다면,  spurious wake가 발생하기 전까지 거의 최대 길이만큼 대기할 수도 있습니다. 그리고 다음 wait time이 시작되죠. 이렇게 되면 몇번이고 대기를 반복하기 때문에 전체 대기시간은 무기한으로 길어집니다.
 
 timeout을 명세하는 기초적인 방법들을 알았으니, 이제 timeout을 사용하는 함수들로 넘어가 볼까요.
 
 
 ### timeout을 사용할 수 있는(accept) 함수
 
-timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로세싱에 딜레이를 주는 겁니다. 이렇게 하면 그 thread는 다른 thread들로부터 프로세서를 잡아먹지 않게 되죠. 할게 없으니까요.   당신이 'done'플래그를 루프안에서 poll했던 4.1의 예시에서 봤었죠. 이 역할을 하는 함수가 2개 있는데, `std::this_thread::sleep_for()`와 `std::this_thread::sleep_until()`입니다. 이 두 함수는 마치 단순한 알람시계처럼 동작하죠. thread는 임의의 기간(duration)동안 ( `sleep_for()` ) 또는 임의의 시점(time point)까지 ( `sleep_until()` ) sleep 상태에 빠지게 되죠. 4.1 부분에서의 예시들은 `sleep_for()`가 적합하죠. 어떤 일이 주기적으로 진행되어야 하거나, 종료시간(elapsed time)을 고려해야하는 경우들이었습니다. 반면에, `sleep_until()`은 호출하는 thread가 특정한 시점에 일어나도록 조절할 수 있죠.  새벽에 백업을 시작하도록 한다거나, 오전 6시에 payroll을 출력하도록 한다거나, 또는 비디오를 되감을 때 다음 프레임이 갱신되면 스레드를 종료하도록 하는 것이 가능합니다.
+timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로세싱에 딜레이를 주는 겁니다. 이렇게 하면 그 thread는 다른 thread들로부터 프로세서를 잡아먹지 않게 되죠. 할게 없으니까요. 당신이 'done'플래그를 루프안에서 poll했던 4.1의 예시에서 봤었죠. 이 역할을 하는 함수가 2개 있는데, `std::this_thread::sleep_for()`와 `std::this_thread::sleep_until()`입니다. 이 두 함수는 마치 단순한 알람시계처럼 동작하죠. thread는 임의의 기간(duration)동안 (`sleep_for()`) 또는 임의의 시점(time point)까지 (`sleep_until()`) sleep 상태에 빠지게 되죠. 4.1 부분에서의 예시들은 `sleep_for()`가 적합하죠. 어떤 일이 주기적으로 진행되어야 하거나, 종료시간(elapsed time)을 고려해야하는 경우들이었습니다. 반면에, `sleep_until()`은 호출하는 thread가 특정한 시점에 일어나도록 조절할 수 있죠.  새벽에 백업을 시작하도록 한다거나, 오전 6시에 payroll을 출력하도록 한다거나, 또는 비디오를 되감을 때 다음 프레임이 갱신되면 스레드를 종료하도록 하는 것이 가능합니다.
 
 물론, timeout의 기능이 sleeping만 있는 것은 아니죠.  이미 봤었지만 future와 condition variable과 timeout을 같이 쓸 수 있습니다.  심지어 뮤텍스로 락을 거는 것도 (뮤텍스가 지원한다면) timeout을 이용해서 할 수 있었죠. 일반적인 `std::mutex`와 `std::recursive_mutex`는 잠금시에 timeout을 지원하지 않습니다. 하지만 `std::timed_mutex`는 지원하죠. `std::recursice_timed_mutex`도 지원합니다. 이 두 타입들은 `try_lock_for()`와 `try_lock_until()` 멤버함수를 지원하고 임의의 기간이나 시점까지 잠금을 얻으려고 하죠. 표 4.1은 C++ 표준 라이브러리에서 timeout을  사용할 수 있는 함수들을 보여줍니다. duration으로 표시된 파라미터들은 `std::duration<>`의 인스턴스여야만 합니다. 그리고 `time_point`로 표시된 파라미터들은 `std::time_point<>`의 인스턴스여야 하죠.
 
-<표4.1>
+[표4.1]
 > 스크린 샷 형태로 추가 예정
 
 이제까지 condition variable, future, promises, 그리고 packaged task에 대해서 다루었습니다. 이 기능들을 사용해서 어떻게 thread들 간의 연산을 동기화할 수 있는지 큰 그림을 그려보죠.
@@ -151,3 +179,4 @@ timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로�
 스레드 간 연산을 동기화 하는 건 동시성을 사용하는 프로그램을 작성하는데 중요한 요소입니다. 만약 동기화가 없다면, 그 스레드들은 필수적으로 독립적이고 분리된 어플리케이션들로 작성되어야 할 겁니다. 서로 연관된 일을 처리하는 한 그룹 처럼 움직이도록 말이죠. 이번 단원에서는, **연산들을 동기화하는 다양한 방법**을 다뤘습니다. 간단한 조건 변수, future 와 promise, 그리고 Packaged tasks가 있었죠. **동기화 문제에 어떻게 접근할 것인가**도 다루었습니다.  입력에 따라서만 결과가 나오는 함수형 프로그래밍이나, 스레드간 통신이 비동기 메세징으로 이루어지는 메세지 전달이 있었죠.
 
 많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들입니다.
+
