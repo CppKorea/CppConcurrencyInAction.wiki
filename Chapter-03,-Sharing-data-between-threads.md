@@ -66,10 +66,12 @@ class X
 
 		friend void swap(X& lhs, X& rhs)
 		{
-			if(&lhs==&rhs)
+			if(&lhs == &rhs)
 				return;
+
 			std::unique_lock<std::mutex> lock_a(lhs.m,std::defer_lock); /* (1) */
 			std::unique_lock<std::mutex> lock_b(rhs.m,std::defer_lock); /* (1) */
+		
 			std::lock(lock_a,lock_b); /* (2) */
 			swap(lhs.some_detail,rhs.some_detail);
 		}
@@ -110,9 +112,10 @@ class X
 			- 자동적으로 소유권이 전달됩니다.
 
 			
-std::unique_lock 은 이동가능하지만 복사 불가능한 타입 중 하나입니다. 
+std::unique_lock 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
 	- 부록 A 의 섹션 A.1.1 보면 에 더 많은 move semantic 에 대해 알 수 있습니다.  
-가능한 사용 방법 중 하나는 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다, 
+
+사용법 중 하나는 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다, 
 그래서 호출자는 동일한 lock 의 보호아래 추가적인 작업 수행이 가능해집니다.  
 아래의 코드는 이러한 예제 중 하나입니다. get_lock() 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 prepare_date() 를 수행합니다.
 
@@ -121,8 +124,10 @@ std::unique_lock 은 이동가능하지만 복사 불가능한 타입 중 하나
 std::unique_lock<std::mutex> get_lock()
 {
 	extern std::mutex some_mutex;
+	
 	std::unique_lock<std::mutex> lk(some_mutex);
 	prepare_data();
+
 	return lk; /* (1) */
 }
 void process_data()
@@ -201,26 +206,29 @@ std::unique_lock 는 이런 상황에 유용합니다. 왜냐하면 코드가 �
 void get_and_process_data()
 {
 	std::unique_lock<std::mutex> my_lock(the_mutex);
-	some_class data_to_process=get_next_data_chunk();
+	some_class data_to_process = get_next_data_chunk();
 	my_lock.unlock(); /* (1) */
-	result_type result=process(data_to_process);
+	
+	result_type result = process(data_to_process);
+	
 	my_lock.lock(); /* (2) */
 	write_result(data_to_process,result);
 }
 ```
-
 You don’t need the mutex locked across the call to process() , so you manually unlock it before the call (1) and then lock it again afterward (2) .  
-locked 의 획득을 위해 process() 를 호출할 필요가 없습니다. 
-따라서 당신은 (1) 을 호출하기 전에 lock 을 수동적으로 해제해야 하고 lock 은 (2) 이후 다시 획득해야 합니다
+process() 을 호출할 때 mutex 를 lock 할 필요가 없습니다. 
+따라서 process() 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 process() 작업 이후 다시 (2) 에서 획득해야 합니다. ??
 
 Hopefully it’s obvious that if you have one mutex protecting an entire data structure, not only is there likely to be more contention for the lock, but also the potential or reducing the time that the lock is held is less.   
-다행히도 만약 전체 데이터 구조를 보호하는 단 하나의 mutex 를 가지고 있다면, 더 많은 lock 경합 뿐만 아니라, lock 이 유지되는 시간을 줄일 가능성이 있습니다. ????
+Hopefully 만약 전체 데이터 구조를 보호하는 하나의 mutex 만을 가지고 있다면, 
+더 많은 lock 경합이 일어날 것이고,
+lock 유지되는 시간을 줄일 가능성이 줄어 들 것입니다. ???
 
 More of the operation steps will require a lock on the same mutex, so the lock must be held longer.   
-연산이 진행 될수록 같은 mutex 에 대한 lock 을 필요로 할 것이고, lock 은 더 오랜 시간 유지될 것입니다. ??
+more of the operation step 은 같은 mutex 에 대한 lock 을 필요로 할 것이고, lock 은 더 오랜 시간 유지될 것입니다. 
 
 This double whammy of a cost is thus also a double incentive to move toward finer-grained locking wherever possible.  
-두배의  ??
+따라서 이런 두배의 whammy 비용은 가능한한 세밀한 locking 으로 바꿈으로서 두배의 인센티브가 될 수 있습니다. ??
 
 
 예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라; lock 의 유지 시간과, lock 유지 동안에 어떤 작업을 할 것인가를 포함합니다.
@@ -228,11 +236,14 @@ This double whammy of a cost is thus also a double incentive to move toward fine
 이것을 또한 lock 이후 또 다른 lock ( 심지어 이것이 데드락에 빠지지 않는 다는 사실을 알고 있어도 ) 을 하거나, I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 먹는 작업은 절대적으로 필요하지 않는한 해선 안된다는 뜻입니다. 
 
 Listing 3.6 과 3.9 의 교환 연산은 두개의 mutex 의 locking 을 필요로 합니다. 이는 명백하게 각각의 객체에 대해 동시적으로 접근을 필요로 합니다.
-Would this make a difference? int s are cheap to copy, so you could easily copy the data for each object being compared while only holding the lock for that object and then compare the copied values.   
-일반적인 int 형의 데이터 멤버를 비교하는 작업을 시도한다고 가정해 봅시다.
-이 것이 차이를 만들까요? int 는 복사 비용이 매우 적습니다, 그래서 값의 비교 및 복사를 위해 객체 lock 을 유지하는 동안 쉽게 각각 비교를 위해 객체의 데이터를 복사할 수 있습니다.
+	- Would this make a difference? int s are cheap to copy, so 
+	you could easily copy the data for each object being compared while only holding the lock for that object and then compare the copied values.   
+	- 일반적인 int 형의 데이터 멤버를 비교하는 작업을 시도한다고 가정해 봅시다.
+	이 것이 차이를 만들까요? int 는 복사 비용이 매우 적습니다, 
+	그래서 값의 비교 및 복사를 위해 객체 lock 을 유지하는 동안 쉽게 각각 비교를 위해 객체의 데이터를 복사할 수 있습니다.
+	이것은 각각의 mutex 를 최소한의 양만큼 lock 을 유지했다는 것을 뜻하고, 또한 locking 중 다른 lock 을 하지 않았다는 것을 뜻합니다. ???
+	
 
-이것은 각각의 mutex 를 최소한의 양만큼 lock 을 유지했다는 것을 뜻하고, 또한 locking 중 다른 lock 을 하지 않았다는 것을 뜻합니다.
 다음의 listing 에서 보여주는 것에 따르면 클래스 Y 는 이런 케이스를 보여주며, 평등 비교 연산을 하는 예를 보여줍니다.
 
 ####Listing 3.10 Locking one mutex at a time in a comparison operator
@@ -249,80 +260,67 @@ class Y
 		}
 	public:
 		Y(int sd):some_detail(sd){}
-			friend bool operator==(Y const& lhs, Y const& rhs)
+			friend bool operator == (Y const& lhs, Y const& rhs)
 			{
 				if(&lhs==&rhs)
 					return true;
-				int const lhs_value=lhs.get_detail(); /* (2) */
-				int const rhs_value=rhs.get_detail(); /* (3) */
-				return lhs_value==rhs_value; /* (4) */
+				int const lhs_value = lhs.get_detail(); /* (2) */
+				int const rhs_value = rhs.get_detail(); /* (3) */
+				return lhs_value == rhs_value; /* (4) */
 			}
 };
 
 ```
+
 이 예제에서, 비교 연산자는 멤버 함수 get_detail() (2), (3) 에서 비교될 값을 첫번째로 검색합니다.
 이 함수는 (1) lock 으로 보호되는 동안에 값을 검색합니다. 
 비교 연산자는 검색한 값들을 비교합니다. (4)
 
 
-Note, however, that as well as reducing the locking periods so that only one lock is held at a time (and thus eliminating the possibility of deadlock), this has subtly changed the semantics of the operation compared to holding both locks together.   
-하지만 locking 기간이 줄어들어 한 순간에 오직 하나의 lock 이 유지하는 만큼 ( 이것은 데드락의 가능성을 줄입니다. ),  ??
+Note, however, that as well as reducing the locking periods so that only one lock is held at a time (and thus eliminating the possibility of deadlock), 
+this has subtly changed the semantics of the operation compared to holding both locks together.   
+하지만 locking 유지 시간이 줄어들어 한 순간에 오직 하나의 lock 이 유지하는 만큼 ( 이것은 데드락의 가능성을 줄입니다. ),
+
 
 In listing 3.10, if the operator returns true , it means that the value of lhs.some_detail at one point in time is equal to the value of rhs.some_detail at another point in time.  
-listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 하나의 포인트 값 lhs.some_detail 는 또다른 포인트 값rhs.some_detail 이 같다는 것을 의미합니다.
-
-The two values could have been changed in any way in between the two reads; the values could have been swapped in between (2) and (3) , for example, thus rendering the comparison meaningless.   
-이 값은 두 읽기과정 사이에서 변경되었을 수 있습니다; 
-예를 들어, 이 값은 (2)와 (3) 사이에 무의미한 비교 렌더링 사이에서 교환되었을 수 있습니다.
+listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 하나의 포인트 값 lhs.some_detail 는 또다른 포인트 값 rhs.some_detail 이 같다는 것을 의미합니다.
 
 
-The equality comparison might thus return true to indicate that the values were equal, even though there was never an instant in time when the values were actually equal.  
-동이 값들이 실제로 같은 순간이 없었음에도 불구하고 동등 연산자는 값들이 같다는 뜻인 참을 리턴할 것입니다.
-
-It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
-이런 문제적 상황에서는 조심하는게 중요하다? 
-
-if you don’t hold the required locks for the entire duration of an operation, you’re exposing yourself to race conditions.  
-만약에 전체 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 당신은 당신 자신을 교착 상태에 빠뜨릴 것입니다.
+이 값은 두 읽기과정 사이에서 어떤 식으로든 변경되었을 수 있습니다; 
+	- 예를 들어, 이 값은 (2)와 (3) 사이에 무의미한 비교 렌더링 사이에서 교환되었을 수 있습니다.
+	인스턴트의 값들이 실제로 같은 순간이 한번도 없었음에도 불구하고 동등 연산자는 참을 리턴할 것입니다.
+	
+	It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
+그러므로 이런 문제적 상황에서는 조심하는게 중요하다? 
 
 
-Sometimes, there just isn’t an appropriate level of granularity because not all accesses to the data structure require the same level of protection.   
-때때로 데이터 구조로의 모든 접근이 같은 수준의 보호를 필요하기 때문에 적절한 수준의 범위가 존재하지 않을 수 있습니다.
-
-In this case, it might be appropriate to use an alternative mechanism, instead of a plain std::mutex .  
+만약에 전체 실행 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 교착 상태에 빠질 것입니다.
+때때로, 데이터 구조로의 접근이 모두 같은 수준의 레벨이 아닌 경우,  *granularity* 의 적절한 레벨이 없을 수 있습니다.
 이런 상황에서는, 일반적인 std::mutex 대신에 다른 방식을 쓰는 것이 적절할 수 있습니다.
 
 
 
 ## 3.3 Alternative facilities for protecting shared data
 
-이것들이 가장 일반적인 방식임에도 불구하고, mutex 들이 공유 데이터를 보호하는데 관한 유일한 방법이 아닙니다.
+mutex 들이 가장 일반적으로 쓰이는 방법이지만, 공유 데이터를 보호할 수 있는 유일한 방법이 아닙니다.
 이런 특정한 상황에서 좀더 적절한 보호를 제공해줄 대안들이 존재합니다.
 
 - 극단적인 하나의 케이스는 ( 하지만 일반적으로 일어나는  ) 공유 데이터가 초기화 과정에서 동시 접근에 대한 보호가 필요하지만, 이후 명시적인 동기화는 필요하지 않는 상황입니다.
 
 This might be because the data is read-only once created, and so there are no possible synchronization issues, or it might be because the necessary protection is performed implicitly as part of the operations on the data.   
-이것은 데이터가 생성시 읽기 전용이기 때문입니다, 그리고 동기화 이슈에 관한 가능성이 전혀 없고, 또는 보호가 필요한 부분은 데이터의 대한 작업의 일부로 암시적으로 행해지기 때문입니다. ???
+이것은 데이터가 읽기 전용으로 만들어 졌기 때문에,  그리고 동기화 이슈에 관한 가능성이 전혀 없고, 또는 보호가 필요한 부분은 데이터의 대한 작업의 일부로 암시적으로 행해지기 때문입니다. ???
 
 
 In either case, locking a mutex after the data has been initialized, purely in order to protect the initialization, is unnecessary and a needless hit to performance.  
-어느 경우에나, 초기화를 온전히 보호하기 위해 데이터를 초기화 한 후에 mutex locking 하면, 이것은 불필요 하고, 필요없는 성능 히트? 이다.
-
-
-It’s for this reason that the C++ Standard provides a mechanism purely for protecting shared data during initialization.  
-C++ 표준이 초기화 중 공유 데이터를 보호하기 위한 메커니즘을 제공하는 이유이다.
+어느 경우에나, 초기화 보호를 위해 데이터를 초기화 한 후에 mutex locking 하는 것은 불필요 하고 성능에 쓸모없는 영향을 줄 것 입니다.
+이것이 C++ 표준이 초기화 중 공유 데이터를 보호하기 위한 메커니즘을 제공하는 이유 입니다.
 
 ### 3.3.1 Protecting shared data during initialization
 
-Suppose you have a shared resource that’s so expensive to construct that you want to do so only if it’s actually required;   
-당신에게 생성 비용이 비싸지만 정말 실제로 필요한 공유 자원이 있다고 가정해 봅니다. ??
-
-maybe it opens a database connection or allocates a lot of memory.   
-아마 이것은 데이터 베이스에 연결하거나 메모리의 많은 부분을 할당합니다.
-
-
-Lazy initialization such as this is common in single-threaded code each operation that requires the resource first checks to see if it has been initialized and then initializes it before use if not:   
-이러한 Lazy 초기화는 싱글 스레드 코드와 공통적입니다. 이는 각 연산에서 필요로 하는 자원이 있을때 이 자원이 초기화 됬는지 검사를 하고, 이것이 사용되기 전에 초기화 합니다.
+정말 필요하지만 생성 비용이 매우 비싼 공유 자원이 있다고 가정해 봅니다. 
+아마 이 자원은 데이터 베이스 연결을 열거나, 많은 메모리를 할당할 것 입니다.
+이러한 Lazy 초기화는 싱글 스레드 코드에서 일반적으로 쓰입니다. 
+이는 각 연산에서 필요로 하는 자원이 있을때 이 자원이 초기화 됬는지 검사를 하고, 이것이 사용되기 전에 초기화 합니다. :
 
 
 ```c++
@@ -384,25 +382,23 @@ void undefined_behaviour_with_double_checked_locking()
 }
 ```
 
-Unfortunately, this pattern is infamous for a reason: it has the potential for nasty race conditions, because the read outside the lock (1) isn’t synchronized with the write done by another thread inside the lock (3) .   
+Unfortunately, this pattern is infamous for a reason: 
+it has the potential for nasty race conditions, because the read outside the lock (1) isn’t synchronized with the write done by another thread inside the lock (3) .   
 불행히도, 이런 패턴은 다음과 같은 이유로 악명이 높습니다:
-> 이것은 잠재적인 nasty 교착 상태입니다, 왜냐하면 lock 의 획득 없이 읽는 (1) 은 다른 스레드의 lock (3) 의 쓰기 작업으로 인해 동기화가 되지 않습니다.
+> 이것은 잠재적인 nasty 교착 상태입니다, 왜냐하면 lock 의 범위 밖에서 읽는 (1) 은 다른 스레드가 lock 범위 안에서 하는 작업 (3) 쓰기 로 인해 동기화에 실패합니다.
+
+그 결과로 이것은 자신의 포인터 뿐만 아니라 객체의 포인터 까지 포함시키는 교착 상태를 만들고;
+
+even if a thread sees the pointer written by another thread, it might not see the newly created instance of some_resource , resulting in the call to do_something() (4) operating on incorrect values.   
+
+심지어 스레드가 다른 스레드로 인해 쓰인 포인터를 확인 한다 해도,
+그것은 some_resource 의 새로 생긴 인스턴스가 아닐 것이고, 
+그 결과로 (4) do_somting() 호출 작업은 부정확한 값으로 연산을 하게 될 것입니다.
 
 
-This therefore creates a race condition that covers not just the pointer itself but also the object pointed to;  
-그러므로 이것은 포인터 뿐만 아니라 객체의 포인터 까지 포함하는 교착 상태를 만들고;
 
-even if a thread sees the pointer written by another thread, it might not see the newly created instance of some_resource , resulting in the call to do_something() e operating on incorrect values.   
-스레드가 다른 스레드에 의해 포인터가 쓰이는 것을 보았다면,? 
-
-
-
-This is an example of the type of race condition defined as a data race by the C++ Standard and thus specified as undefined behavior.  
-이는 C++ 에서 데이터 레이스로 정의되는 교착 상태의 한 종류 중 하나입니다. 그리고 이는 undefined behavior 로 지정되었습니다.
-
-
-It’s is therefore quite definitely something to avoid.   
-그러므로 이것은 반드시 피해야 합니다.
+이는 C++ 에서 데이터 레이스로 정의되는 교착 상태의 한 종류 중 하나입니다. 그리고 이는 *undefined behavior* 로 지정되었습니다.
+그러므로 이런 문제는 반드시 피해야 합니다.
 
 
 챕터 5에서는 메모리 모델에 대한 상세와, 무엇이 데이터 레이스를 구성하는 가에 대해 논의합니다.
@@ -411,21 +407,27 @@ C++ 표준 위원회 또한 이를 중요한 하나의 시나리오로 보기 �
 C++ 표준 라이브러리는 std::once_flag 와 std::call_once 를 제공하여 이런 상황을 조절할 수 있도록 제공합니다.
 
 
-Rather than locking a mutex and explicitly checking the pointer, every thread can just use std::call_once , safe in the knowledge that the pointer will have been initialized by some thread (in a properly synchronized fashion) by the time std::call_once returns.  
-mutex 를 lokcing 하는 것 보다, 그리고 명시적으로 포인터를 검사하는 것 보다, 모든 스레드가 std::call_once 를 사용ㅎ는 것만으로도, 포인터가 몇몇 스레드에 의해 초기화가 될 것임을 ( 적절한 동기화 아래 )  ????
+Rather than locking a mutex and explicitly checking the pointer, 
+every thread can just use std::call_once , 
+safe in the knowledge that the pointer will have been initialized by some thread (in a properly synchronized fashion) by the time std::call_once returns.  
+mutex 를 lokcing 하고 명시적으로 포인터를 검사하는 것 보다, 
+모든 스레드가 std::call_once 를 사용하는 것만으로도, 
+포인터가 몇몇 스레드에 의해 초기화가 될 것임을 ( 적절한 동기화 방법으로 )  ????
+std::call_once 리턴
+
+Use of std::call_once will typically have a lower overhead than using a mutex explicitly, 
+especially when the initialization has already been done, so should be used in preference where it matches the required functionality.  
+std::call_once 의 사용은 일반적으로 명시적인 mutex 의 사용 하였을 때 보다 오버헤드가 적습니다.  
+	- 특히 이미 초기화가 끝나, 필요한 기능과 일치할 때 오버헤드가 적습니다. ???
 
 
-Use of std::call_once will typically have a lower overhead than using a mutex explicitly, especially when the initialization has already been done, so should be used in preference where it matches the required functionality.  
-std::call_once 의 사용은 전형적으로 명시적인 mutex 의 사용보다 오버헤드가 적고, 특히 초기화가 이미 끝나 우선 함수적으로 매치가 필요할 때 ???
-
-The following example shows the same operation as listing 3.11, rewritten to use std::call_once .   
-다음의 예는 listing 3.11 과 같은 작업을 하지만, std::call_cone 를 이용하여 다시 쓰였습니다.
+다음의 예는 listing 3.11 과 같은 작업을 하지만, std::call_cone 를 이용하여 다시 작성하였습니다.
 
 In this case, the initialization is done by calling a function, but it could just as easily have been done with an instance of a class with a function call operator.   
-이런 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 호출자 함수의 클래스 인스턴스 ??
+이 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 함수 호출 연산자의 클래스 인스턴스에 의해 쉽게 수행 할 수 있습니다.
  
-Like most of the functions in the standard library that take functions or predicates as arguments, std::call_once works with any function or callable object.  
-인수로 함수나 조건을 받는 표준 라이브러리의 대부분 함수들과 마찬가지로, std::call_once 는 어떠한 함수나 호출 가능한 객체?? 없이 수행합니다.
+인수로 함수나 조건을 받는 표준 라이브러리의 대부분 함수들과 마찬가지로, 
+std::call_once 는 어떠한 함수나 호출 가능한 객체 와 함께 수행합니다.
 
 ```c++
 std::shared_ptr<some_resource> resource_ptr;
@@ -697,7 +699,7 @@ Each public member function locks the mutex, does the work, and then unlocks the
 
 
 In particular, the class invariants are typically broken while the lock is held, which means that the second member function needs to work even when called with the invariants broken. 
-클래스의 *invariants* 는 전형적으로  lock 이 유지되는 동안에 broken 되는데, 이것은 두번째 멤버 함수는 invariants 가 broken 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
+클래스의 *invariants* 는 보통 lock 이 유지되는 동안에 broken 되는데, 이것은 두번째 멤버 함수는 invariants 가 broken 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
 
 
 It’s usually better to extract a new private member function that’s called from both member functions, which does not lock the mutex (it expects it to already be locked). 
@@ -705,7 +707,7 @@ It’s usually better to extract a new private member function that’s called f
 
 
 You can then think carefully about the circumstances under which that new function can be called and the state of the data under those circumstances.
-이러한 상황에서의 새로운 함수나 데이터의 호출은 다시금 생각해 봐야 합니다.
+이러한 상황에서의 새로운 함수나 데이터의 호출은 다시금 생각해 봐야 합니다. ????
 
 
 
