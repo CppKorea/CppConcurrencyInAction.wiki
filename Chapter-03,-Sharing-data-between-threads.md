@@ -675,22 +675,24 @@ listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용
 
 ### 3.3.3 Recursive locking
 
-std::mutex 에서는, mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다, 그리고 *undefined behavior* 를 발생시킬 것 입니다. 하지만, 스레드가 같은 mutex 를 첫 번째 획득한 lock 의 해제 없이 재획득 해야만 하는 상황이 있습니다. 
+- std::mutex 에서는, mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다, 그리고 *undefined behavior* 를 발생시킬 것 입니다. 하지만, 스레드가 같은 mutex 를 첫 번째 획득한 lock 의 해제 없이 재획득 해야만 하는 상황이 있습니다. 
 이런 경우를 위해, C++ 표준 라이브러리는 std::recursive_mutex 를 제공합니다.   
 	- std::mutex 와 동일한 기능을 하지만, 
 	같은 스레드의 단일 인스턴스에 대해서 반복적으로  lock 을 획득 할 수 있습니다.  
 	- 다른 스레드 mutex 의 lock 을 획득하기 위해선 당신이 획득한 모든 lock 을 해제해야 합니다.  
 		- lock() 을 세번 호출했다면, unlock() 역시 3번 호출해야 합니다.
 
-올바른 std::lock_gurad<std::recursivd_mutex> 와 std::unique_lock<std::recursive_mutex> 의 사용은 이러한 문제를 해결합니다. 
+- 올바른 std::lock_gurad<std::recursivd_mutex> 와 std::unique_lock<std::recursive_mutex> 의 사용은 이러한 문제를 해결합니다.
 만약 recursive mutex 를 사용하기 원한다면, 설계를 바꿔야 할 것입니다.
 
 
-일반적으로  recursive mutex 는 클래스에서 멤버 데이터에 대한 멀티 스레드의 동시적 접근으로부터 보호하기 위해 사용합니다.
+- 일반적으로  recursive mutex 는 클래스에서 멤버 데이터에 대한 멀티 스레드의 동시적 접근으로부터 보호하기 위해 사용합니다.
 
 
 Each public member function locks the mutex, does the work, and then unlocks the mutex. However, sometimes it’s desirable for one public member function to call another as part of its operation. In this case, the second member function will also try to lock the mutex, thus leading to undefined behavior. 
-각각의 퍼블릭 멤버 함수는 mutex 를 lock 그리고 unlock 합니다. 하지만 때때로, 하나의 퍼블릭 멤버 함수가 오퍼레이션의 한 일부분으로 다른 함수를 호출해야 할 때가 있습니다. 이런 상황에서, 두번째 멤버 함수는 mutex 에 lock 을 시도하게 되고, 이로인해 *undefine behavior* 가 발생합니다.
+각각의 퍼블릭 멤버 함수는 mutex 를 lock 그리고 unlock 합니다. 
+하지만 때때로, 하나의 퍼블릭 멤버 함수가 오퍼레이션의 한 일부분으로 다른 함수를 호출해야 할 때가 있습니다. 
+이런 상황에서, 두번째 멤버 함수는 mutex 에 lock 을 시도하게 되고, 이로인해 *undefine behavior* 가 발생합니다.
 
 
 *quick-and-dirty* 한 해결 방법은 mutex 를 recursive mutex 로 바꾸는 것 입니다.
