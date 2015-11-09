@@ -1,21 +1,26 @@
-# Chap 04, 병렬적인 연산들의 동기화
+# Chap 04 : 병렬적인 연산들의 동기화
 
-Synchronizing concurrent operations에 대한 번역입니다.
+> Synchronizing concurrent operations에 대한 번역입니다.
 
+## 1. 특정 이벤트 또는 조건 대기
 
-## 1. 특정 이벤트 또는 조건 대기(Waiting for Event)
+> Section 4.1 : Waiting for Event
+> On-work
 
+## 2. future를 사용한 1회성 이벤트 대기
 
-## 2. future를 사용한 1회성 이벤트 대기(Waiting for One-off events with futures)
+> Section 4.2 : Waiting for One-off events with futures
+> On-work
 
+## 3. 시간 제한을 이용한 대기
 
-## 3. 시간 제한을 이용한 대기(Waiting with a time limit)
+> Section 4.3 : Waiting with a time limit
 
 앞서 언급한 블럭 함수들은 이벤트가 발생할때까지 스레드를 무기한 정지시킵니다. 대부분의 경우 이건 문제가 되지 않죠. 하지만 몇몇 경우에, 얼마나 기다릴 것인가 라는 시간제한을 두고 싶을 수 있을 겁니다. 이런 기능이 있다면 "난 아직 살아있어" 같은 형태의 프로세스 상호간 메세징이나, 유저가 기다리는 것을 포기하고 Cancel버튼을 눌렀을때 종료시키는 것도 가능할 겁니다.
 
-timeout(시간제한)을 두는데는 2가지 방법이 있습니다. 일정한 시간동안 대기하는 duration-based 시간제한과, 또는 특정한 시점까지 대기하는 absolute 시간제한이죠. 대부분의 waiting 함수들은 다양한 형태로 두 시간제한을 다룰 수 있게 해줍니다. _for로 끝나는 함수는 duration-based timeout 이고, _until로 끝나면 absolute timeout이죠.
+timeout(시간제한)을 두는데는 2가지 방법이 있습니다. 일정한 시간동안 대기하는 duration-based 시간제한과, 또는 특정한 시점까지 대기하는 absolute 시간제한이죠. 대부분의 waiting 함수들은 다양한 형태로 두 시간제한을 다룰 수 있게 해줍니다. `_for`로 끝나는 함수는 duration-based timeout 이고, `_until`로 끝나면 absolute timeout이죠.
 
-예컨대, std::condition_variable이 두 가지의 오버로드 버전을 가지고 있다고 해봅시다. wait()을 오버로드한 wait_for()와, wait_until()로 말이죠. 이 함수들에는 전제(supplied predicate)가 있어서, 기한이 다되거나, 지정된 시점에 도달하거나, 가짜(spurious) wakeup이 발생하면 이 전제를 확인합니다.  전제조건을 검사한 결과가 true일 때만 반환하게 되죠.
+예컨대, `std::condition_variable`이 두 가지의 재정의된(overload) 버전을 가지고 있다고 해봅시다. `wait()`을 오버로드한 `wait_for()`와, `wait_until()`로 말이죠. 이 함수들에는 전제(supplied predicate)가 있어서, 기한이 다되거나, 지정된 시점에 도달하거나, 가짜(spurious) wakeup이 발생하면 이 전제를 확인합니다.  전제조건을 검사한 결과가 true일 때만 반환하게 되죠.
 
 timeout을 사용하는 함수들을 자세히 보기에 앞서, C++에서는 시간이 어떻게 명세되어 있는지 확인해봅시다. Clock부터 시작할까요?
 
@@ -27,44 +32,44 @@ C++ 표준 라이브러리에서, clock은 시간정보를 표현하는데 사�
 * tick period (짧은 시간 주기)
 * 일정하다고(steady) 여겨지는 시간.
 
-현재시각은 정적 멤버함수인 now()를 호출해서 얻을 수 있습니다. 가령, std::chrono::system_clock::now() 는 system_clock의 현재시간을 반환하죠. 이 시점(time point)의 타입은 time_point 멤버로 정해져 있습니다. 그러니 some_clock::now()의 타입은 some_clock::time_point 인거죠.
+현재시각은 정적 멤버함수인 now()를 호출해서 얻을 수 있습니다. 가령, `std::chrono::system_clock::now()`는 `system_clock`의 현재시간을 반환하죠. 이 시점(time point)의 타입은 `time_point` 멤버로 정해져 있습니다. 그러니 `some_clock::now()`의 타입은 `some_clock::time_point` 인거죠.
 
 // tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다.
 
-측정 주기(tick period)는 '초'단위의 '분수'로 정의됩니다. 이 분수는 clock의 period멤버 typedef에 전달되죠. 가령, 초당 25회 측정되는 시계의 주기는 std::ratio<1,25>로 표기됩니다. 반면에 2.5초마다 1회 측정되는 경우는 std::ratio<5,2>로 표시되죠. 만약 측정 주기가 실행시간(runtime)까지 알 수 없거나, 프로그램(Application)의 실행 도중에 달라질 수 있으면, 측정 주기(tick period)는 가능한 가장 짧은 측정 주기의 평균값으로 결정됩니다. 또는 라이브러리의 작성자가 적합하다고 지정한 값을 가지게 되죠. 관측된(observed) 측정 주기가 정의된 주기와 일치한다는 것은 보장할 수 없습니다.
+측정 주기(tick period)는 '초'단위의 '분수'로 정의됩니다. 이 분수는 clock의 period멤버 typedef에 전달되죠. 가령, 초당 25회 측정되는 시계의 주기는 `std::ratio<1,25>`로 표기됩니다. 반면에 2.5초마다 1회 측정되는 경우는 `std::ratio<5,2>`로 표시되죠. 만약 측정 주기가 실행시간(runtime)까지 알 수 없거나, 프로그램(Application)의 실행 도중에 달라질 수 있으면, 측정 주기(tick period)는 가능한 가장 짧은 측정 주기의 평균값으로 결정됩니다. 또는 라이브러리의 작성자가 적합하다고 지정한 값을 가지게 되죠. 관측된(observed) 측정 주기가 정의된 주기와 일치한다는 것은 보장할 수 없습니다.
 
-만약 clock이 균일하게 측정된다면, (period와 맞는지는 제쳐두고) 그리고 변경 불가능하다면, 그 clock은 일정(steady) 하다고 할 수 있습니다. is_steady 정적 데이터멤버는 이 경우 true값이며, 일정하지 않은 경우에는 false값을 가집니다. 일반적으로, std::chrono::system_clock은 균일하지 않습니다. 왜냐하면 시계가 조정될 수 있기 때문이죠. (even if sych adjustment is done automatically to take account of local clock drift.) 이런 조정은 now()를 호출하고 이전의 now()호출보다 더 이른시각 값을 반환할 수 있습니다. 이건 균일한 측정 비율(tick rate)라는 요구사항에 위배되죠. Steady clock은 시간제한(timeout) 계산에 중요합니다. 곧 보겠지만, C++ 표준 라이브러리는 std::chrono::steady_clock의 형태로 이것을 제공하고 있죠. 다른 시계는 C++표준 라이브러리의 std::chrono::system_clock(앞서 언급한)으로 제공됩니다. system_clock은 system의 '실제 시간'을 의미하고 시점(time point)을 time_t로 변환하는 함수와 std::chrono::high_resolution_clock (가능한 최소, 그렇기 때문에 최대 정밀도를 지니는 측정 주기(tick period)를 제공하는)을 지원하죠. (high_resolution_clock은 라이브러리가 지원하는 모든 tick period중 가장 작습니다.) 이건 실제로는 그냥 다른 clock의 typedef일수도 있습니다. 이 clock들은 <chrono>라이브러리 헤더에 정의되어 있죠.
+만약 clock이 균일하게 측정된다면, (period와 맞는지는 제쳐두고) 그리고 변경 불가능하다면, 그 clock은 일정(steady) 하다고 할 수 있습니다. `is_steady` 정적 데이터멤버는 이 경우 true값이며, 일정하지 않은 경우에는 false값을 가집니다. 일반적으로, `std::chrono::system_clock`은 균일하지 않습니다. 왜냐하면 시계가 조정될 수 있기 때문이죠. (even if sync adjustment is done automatically to take account of local clock drift.) 이런 조정은 now()를 호출하고 이전의 now()호출보다 더 이른시각 값을 반환할 수 있습니다. 이건 균일한 측정 비율(tick rate)라는 요구사항에 위배되죠. Steady clock은 시간제한(timeout) 계산에 중요합니다. 곧 보겠지만, C++ 표준 라이브러리는 `std::chrono::steady_clock`의 형태로 이것을 제공하고 있죠. 다른 시계는 C++표준 라이브러리의 `std::chrono::system_clock`(앞서 언급한)으로 제공됩니다. system_clock은 system의 '실제 시간'을 의미하고 시점(time point)을 time_t로 변환하는 함수와 `std::chrono::high_resolution_clock` (가능한 최소, 그렇기 때문에 최대 정밀도를 지니는 측정 주기(tick period)를 제공하는)을 지원하죠. (`high_resolution_clock`은 라이브러리가 지원하는 모든 tick period중 가장 작습니다.) 이건 실제로는 그냥 다른 clock의 typedef일수도 있습니다. 이 clock들은 <chrono>라이브러리 헤더에 정의되어 있죠.
 
 time point에 대한 표현을 짧게 볼 것이지만, 먼저 duration(기간)이 어떻게 표현되는지 확인해봅시다.
 
 
 * **Duration(기간)**
 
-duration은 '시간'을 지원하는 부분들 중 가장 단순합니다. std::chrono::duration<> 클래스 템플릿(Thread 라이브러리에서 사용하는 C++ 시간조작 기능들은 전부 std::chrono 네임스페이스에 있습니다.)에 의해 다뤄지죠. 첫번째 템플릿 파라미터는 표현의 타입입니다. (int, long, double) 그리고 두번째 파라미터는 분수로, 각 기간이 얼마나 많은 초로 이루어져 있는지를 표현하는 수치이죠. 예컨대, 몇 분(minute) 단위를 short자료형으로 저장하려 한다면, 이 duration 형은 std::chrono::duration<short, std::ratio<60,1>>이 됩니다. 1분에는 60초가 있기 때문이죠. 반대로, 밀리초(millisecond)단위를 double에 저장하려 한다면, std::chrono::duration<double, std::ratio<1,1000>> 이 됩니다. 1초 = 1000 밀리초 니까요.
+duration은 '시간'을 지원하는 부분들 중 가장 단순합니다. `std::chrono::duration<>` 클래스 템플릿(Thread 라이브러리에서 사용하는 C++ 시간조작 기능들은 전부 std::chrono 네임스페이스에 있습니다.)에 의해 다뤄지죠. 첫번째 템플릿 파라미터는 표현의 타입입니다. (int, long, double) 그리고 두번째 파라미터는 분수로, 각 기간이 얼마나 많은 초로 이루어져 있는지를 표현하는 수치이죠. 예컨대, 몇 분(minute) 단위를 short자료형으로 저장하려 한다면, 이 duration 형은 `std::chrono::duration<short, std::ratio<60,1>>`이 됩니다. 1분에는 60초가 있기 때문이죠. 반대로, 밀리초(millisecond)단위를 double에 저장하려 한다면, `std::chrono::duration<double, std::ratio<1,1000>>` 이 됩니다. 1초 = 1000 밀리초 니까요.
 
-표준 라이브러리는 std::chrono 네임스페이스에 몇가지 미리 정의된 duration들을 제공합니다. 나노초, 마이크로초, 밀리초, 초, 분, 시 들이죠.(nanoseconds, microseconds, milliseconds, seconds, minutes, and hours) 이 기간 단위들은 당신이 원하는 표현을 선택하기에 충분히 다양하죠. (가령 500년 이상의 기간을 표현하기에). SI 비율에 대한 정의도 있는데, std::atto에서 std::exa까지 있습니다. (만약 당신의 플랫폼이 128비트 정수형을 쓴다면!) 이걸 사용해서 std::duration<double,std::centi>처럼 자신만의(custom) 기간 단위를 정의할 수 있죠. 
+표준 라이브러리는 `std::chrono` 네임스페이스에 몇가지 미리 정의된 duration들을 제공합니다. 나노초, 마이크로초, 밀리초, 초, 분, 시 들이죠.(`nanoseconds`, `microseconds`, `milliseconds`, `seconds`, `minutes`, and `hours`) 이 기간 단위들은 당신이 원하는 표현을 선택하기에 충분히 다양하죠. (가령 500년 이상의 기간을 표현하기에). SI 비율에 대한 정의도 있는데, `std::atto`에서 `std::exa`까지 있습니다. (만약 당신의 플랫폼이 128비트 정수형을 쓴다면!) 이걸 사용해서 `std::duration<double,std::centi>`처럼 자신만의(custom) 기간 단위를 정의할 수 있죠. 
 
-기간들 간의 변환은 값의 버림이 요구되지 않는 한(더 적은 '정밀도'로의 narrowing이 아닌 한)묵시적으로 이루어집니다. 때문에 시간에서 초로 변환하는 것은 괜찮지만, 초에서 시간으로 변환하는 것은 묵시적으로 이루어지지 않죠.) 명시적으로 변환하는 것은 std::duration_cast<>를 통해서 할 수 있습니다.
+기간들 간의 변환은 값의 버림이 요구되지 않는 한(더 적은 '정밀도'로의 narrowing이 아닌 한)묵시적으로 이루어집니다. 때문에 시간에서 초로 변환하는 것은 괜찮지만, 초에서 시간으로 변환하는 것은 묵시적으로 이루어지지 않죠.) 명시적으로 변환하는 것은 `std::duration_cast<>`를 통해서 할 수 있습니다.
 
-` std::chrono::milliseconds ms(54802);`
-` std::chrono::seconds s = std::chrono::duration_cast<std::chrono::seconds> (ms)`
-` // 밀리 초에서 초 단위로의 변환. 정밀도가 감소하기 때문에 명시적 변환이 필요하다.`
+    ` std::chrono::milliseconds ms(54802);`
+    ` std::chrono::seconds s = std::chrono::duration_cast<std::chrono::seconds> (ms)`
+    ` // 밀리 초에서 초 단위로의 변환. 정밀도가 감소하기 때문에 명시적 변환이 필요하다.`
 
 이 결과값은 반올림되기 보다는 버려집니다(truncation). 그러니 위 예시에서 s는 (반올림 값인 55가 아니라) 54라는 값을 가지게 되죠. 
 
-Duration(기간)은 산술연산도 지원합니다. 그러니 당신이 원한다면 duration 간의 덧셈, 뺄셈이나 상수와의 곱셉, 나눗셈이 가능하죠. 그러니 5*seconds(1)은 seconds(5) 또는 minutes(1) - seconds(55)와 같습니다. duration에서 단위 수(서 수)는 count() 멤버 함수를 사용해서 얻을 수 있습니다. 그러니 std::chrono::milliseconds(1234).count()는 1234인 것이죠. 
+Duration(기간)은 산술연산도 지원합니다. 그러니 당신이 원한다면 duration 간의 덧셈, 뺄셈이나 상수와의 곱셉, 나눗셈이 가능하죠. 그러니 5*`seconds(1)`은 `seconds(5)` 또는 `minutes(1) - seconds(55)`와 같습니다. duration에서 단위 수(서수)는 count() 멤버 함수를 사용해서 얻을 수 있습니다. 그러니 `std::chrono::milliseconds(1234).count()`는 1234인 것이죠. 
 
-Duration-based(기간을 사용한) 대기는 std::chrono::duration<> 개체(instance)를 필요로 합니다. 예컨대, 당신이 future가 준비되기까지 최대 35 밀리초간 대기한다면, 이런식으로 표현할 수 있습니다. 
+Duration-based(기간을 사용한) 대기는 `std::chrono::duration<>` 개체(instance)를 필요로 합니다. 예컨대, 당신이 future가 준비되기까지 최대 35 밀리초간 대기한다면, 이런식으로 표현할 수 있습니다. 
 
-` std::future<int> f= std::async(some_task);`
-` if(f.wait_for(std::chrono::milliseconds(35))==std::future_status::ready)`
-` {`
-`    do_something(f.get());`
-` }`
+    ` std::future<int> f= std::async(some_task);`
+    ` if(f.wait_for(std::chrono::milliseconds(35))==std::future_status::ready)`
+    ` {`
+    `    do_something(f.get());`
+    ` }`
 
-wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지를 반환합니다. 이 경우, 당신은 future를 기다리고 있을 겁니다. 그러니 wait함수는 timeout이 발생해std::future_status::timeout을 반환하거나, future변수가 준비되어서 std::future_status::ready를 반환하거나, future의 task가 deferred되어서 std::future_status::deferred를 반환합니다. duration-based 대기에서 duration은 라이브러리 내부의 steady_clock을 이용해서 측정됩니다. 그러니 35밀리초는 elapsed time의 35 밀리초를 의미하죠. system clock이 대기시간동안 조정되었더라도 말이죠.
+wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지를 반환합니다. 이 경우, 당신은 future를 기다리고 있을 겁니다. 그러니 wait함수는 timeout이 발생해 `std::future_status::timeout`을 반환하거나, future변수가 준비되어서 `std::future_status::ready`를 반환하거나, future의 task가 deferred되어서 `std::future_status::deferred`를 반환합니다. duration-based 대기에서 duration은 라이브러리 내부의 `steady_clock`을 이용해서 측정됩니다. 그러니 35밀리초는 elapsed time의 35 밀리초를 의미하죠. system clock이 대기시간동안 조정되었더라도 말이죠.
 
-// 앞서 system_clock은 steady하지 않을 수 있다는 점을 언급했고, 그렇기 때문에 라이브러리 내에 정의된 steady_clock을 통해서만 duration을 계산한다는 의미.
+> 앞서 `system_clock`은 steady하지 않을 수 있다는 점을 언급했고, 그렇기 때문에 라이브러리 내에 정의된 `steady_clock`을 통해서만 duration을 계산한다는 의미로 해석됩니다.
 
 물론, 시스템 스케줄링의 변덕성(vagaries)과 운영체제 시계(OS clock)의 정확성에 따라서, thread가 호출/반환을 하는데 걸리는 시간은 35밀리초보다 길어질 수 있습니다.
 
@@ -73,74 +78,76 @@ wait 함수는 timeout이 되었는지 대기중인 이벤트가 발생했는지
 
 * **Time Points (시점)**
 
-시계(clock)을 위한 시점은 std::chrono::time_point<>의 인스턴스로 표현됩니다. 첫번째 템플릿 파라미터는 어떤 시계를 참조할 것인지, 두번째 파라미터는 시간의 측정단위(std::chrono::duration<>의 상세 자료형)로 구성되죠. 시점의 값은 시간의 길이(명시된 duration의 배수)입니다. 시간에서 임의의 지점(point)은 epoch라고 불리기 떄문이죠. clock에서 epoch는 기본속성이지만, 바로 획득되거나 C++ 표준에서 명세하는 것이 아닙니다.(directly available to query or specified by the c++ standard.) 일반적인 epoch는 1970년 1월 1일 00:00과 application이 부팅 될 때의 인스턴스를 포함하죠. Clock은 epoch를 공유하거나, 독립적이니 epoch를 소유할 수 있습니다. 만약 두 clock이 하나의 epoch를 공유한다면, 한 클래스의 time_point typedef를 다른 clock 타입도 그 time_point와 연관되도록 할 수 있습니다. 비록 epoch가 언제인지 알 수 없더라도, 당신은 임의의 시점(time point)에서 time_since_epoch()를 계산해낼 수 있죠. 이 멤버함수는 특정 시점(우리가 알수 없던 그 epoch)으로부터의 시간길이를 duration 값으로 반환합니다.
+시계(clock)을 위한 시점은 `std::chrono::time_point<>`의 인스턴스로 표현됩니다. 첫번째 템플릿 파라미터는 어떤 시계를 참조할 것인지, 두번째 파라미터는 시간의 측정단위(`std::chrono::duration<>`의 상세 자료형)로 구성되죠. 시점의 값은 시간의 길이(명시된 duration의 배수)입니다. 시간에서 임의의 지점(point)은 epoch라고 불리기 떄문이죠. clock에서 epoch는 기본속성이지만, 바로 획득되거나 C++ 표준에서 명세하는 것이 아닙니다.(directly available to query or specified by the c++ standard.) 일반적인 epoch는 `1970년 1월 1일 00:00`과 application이 부팅 될 때의 `time_point`인스턴스를 포함하죠. Clock은 epoch를 공유하거나, 독립적이니 epoch를 소유할 수 있습니다. 만약 두 clock이 하나의 epoch를 공유한다면, 한 클래스의 `time_point` typedef를 다른 clock 타입도 그 time_point와 연관되도록 할 수 있습니다. 비록 epoch가 언제인지 알 수 없더라도, 당신은 임의의 시점(time point)에서 `time_since_epoch()`를 계산해낼 수 있죠. 이 멤버함수는 특정 시점(우리가 알수 없던 그 epoch)으로부터의 시간길이를 duration 값으로 반환합니다.
 
-예컨대, time_point를 std::chrono::time_point<std::chrono::system_clock, std::chrono::minutes>로 정의했다면, 이 time_point에서는 상대 system clock값을 분 단위로 보유하게 됩니다.(system_clock의 기본 정밀도는 초이거나 더 작기 떄문에 상대적으로 덜 정밀하게 되죠.)
+예컨대, `time_point`를 `std::chrono::time_point<std::chrono::system_clock, std::chrono::minutes>`로 정의했다면, 이 `time_point`에서는 상대 system clock값을 분 단위로 보유하게 됩니다.(`system_clock`의 기본 정밀도는 초이거나 더 작기 때문에 상대적으로 덜 정밀하게 되죠.)
 
-std::chrono::time_point<> 인스턴스에는 duration 을 더하거나 뺄 수 있습니다. 그러니 std::chrono::high_resolution_clock::now() + std::chrono::nanoseconds(500)은 500 나노초 뒤의 미래(time_point)를 반환하겠죠. 이런 특징은 당신이 코드블럭(block of code)의 최대 duration을 알 때,  timeout절대값(absolute timeout)을 계산하는데 유용합니다.  하지만 대기 함수(waiting function)을 여러번 호출 하거나, waiting function을 지나치고 진행하는(precede)함수(non-waiting function)가 호출되면 일부 시간을 잡아먹을 순 있죠.
+`std::chrono::time_point<>` 인스턴스에는 duration 을 더하거나 뺄 수 있습니다. 그러니 `std::chrono::high_resolution_clock::now() + std::chrono::nanoseconds(500)`은 500 나노초 뒤의 미래시점(`time_point`)을 반환하겠죠. 이런 특징은 당신이 코드블럭(block of code)의 최대 duration을 알 때,  timeout절대값(absolute timeout)을 계산하는데 유용합니다. 하지만 대기 함수(waiting function)을 여러번 호출 하거나, waiting function을 지나치고 진행하는(precede)함수(non-waiting function)가 호출되면 일부 시간을 잡아먹을 순 있습니다.
 
 물론, 하나의 시점에서 다른 시점을 뺄 수도 있습니다. 이 때 결과는 두 시점의 시간 간격을 duration 값으로 반환해주죠. 이 연산은 코드블럭의 시간을 계산하는 데 유용하게 쓰일 수 있습니다. 예를 들어보죠.
 
-`auto start = std::chrono::high_resolution_clock::now();`
-`do_something();`
-`auto stop = std::chrono::high_resolution_clock::now();`
-`std::cout << "do_something() took "`
-`   << std::chrono::duration<double,std::chrono::seconds>(stop-start).count() << " seconds" `
-`   << std::endl;`
+    `auto start = std::chrono::high_resolution_clock::now();`
+    `do_something();`
+    `auto stop = std::chrono::high_resolution_clock::now();`
+    `std::cout << "do_something() took "`
+    `   << std::chrono::duration<double,std::chrono::seconds>(stop-start).count() << " seconds" `
+    `   << std::endl;`
 
-std::chrono::time_point<> 인스턴스의 clock 파라미터는 epoch의 정의 뿐만 아니라 다른 기능도 합니다. absolute timeout을 가지는 wait함수로 time point의 인스턴스를 넘겨주게 되면, 넘겨준 파라미터는 시간을 측정하는데 사용되죠. 이러한 특징은 시간이 바뀔때 중요한 결과로 이어집니다. wait함수는 이 시간 변화를 추적해서 now()함수가 넘겨받은 timeout(시점)보다 늦지 않는한 반환하지 않기 때문이죠. 만약 그 clock이 앞서 조정되었다면, (파라미터로 전달하기 전에 조정되었다면) wait 함수의 총 대기 시간(steady_clock으로 측정했을 때)을 단축시킬 수 있습니다.  그리고 만약 wait 함수에 전달된 이후에 조정되었다면, wait 함수의 총 대기시간을 증가시키게 되죠.
+`std::chrono::time_point<>` 인스턴스의 clock 파라미터는 epoch의 정의 뿐만 아니라 다른 기능도 합니다. absolute timeout을 가지는 wait함수로 time point의 인스턴스를 넘겨주게 되면, 넘겨준 파라미터는 시간을 측정하는데 사용되죠. 이러한 특징은 시간이 바뀔때 중요한 결과로 이어집니다. wait함수는 이 시간 변화를 추적해서 now()함수가 넘겨받은 timeout 시점 보다 늦지 않는한 반환하지 않기 때문이죠. 만약 그 clock이 앞서 조정되었다면, (파라미터로 전달하기 전에 조정되었다면) wait 함수의 총 대기 시간(`steady_clock`으로 측정했을 때)을 단축시킬 수 있습니다.  그리고 만약 wait 함수에 전달된 이후에 조정되었다면, wait 함수의 총 대기시간을 증가시키게 되죠.
 
-(wait 함수에 파라미터로 넘겨준다는 점으로 미루어) 예상하셨겠지만, time point는 wait함수의 _until 파생형과 같이 사용되기도 합니다. 일반적인 사용예시는 프로그램에서 고정된 시점에서부터 some-clock::now()로부의 시간 차(offset)계산입니다. system time과 연동된 time point는 time_t에서 std::chrono::system_clock::to_time_point() 정적 멤버 함수를 호출하는 것으로 획득할 수 있습니다. 이 값은 사용자에게 가시적인 시간(user-visible time)에 연산을 스케줄링하는데 사용되죠. 예를 들자면, 만약 어떤 condition-variable과 관련된 이벤트의 발생까지 최대 500밀리초 동안 대기한다고 하면, 아마 이런 코드를 작성하게 될 겁니다.
+(wait 함수에 파라미터로 넘겨준다는 점으로 미루어) 예상하셨겠지만, time point는 wait함수의 `_until` 파생형과 같이 사용되기도 합니다. 일반적인 사용예시는 프로그램에서 고정된 시점에서부터 `some-clock::now()`로부의 시간 차(offset)계산입니다. system time과 연동된 time point는 `time_t`에서 `std::chrono::system_clock::to_time_point()` 정적 멤버 함수를 호출하는 것으로 획득할 수 있습니다. 이 값은 사용자에게 가시적인 시간(user-visible time)에 연산을 스케줄링하는데 사용되죠. 예를 들자면, 만약 어떤 condition-variable과 관련된 이벤트의 발생까지 최대 500밀리초 동안 대기한다고 하면, 아마 이런 코드를 작성하게 될 겁니다.
 
-`// <Listing 4.11>`
-`#include <condition_variable>`
-`#include <mutex>`
-`#include <chrono>`
-`std::condition_variable cv;`
-`bool done;`
-`std::mutex m;`
-`bool wait_loop()`
-`{`
-`   auto const timeout= std::chrono::steady_clock::now()+`
-`   std::chrono::milliseconds(500);`
-`   std::unique_lock<std::mutex> lk(m);`
-`   while(!done)`
-`   {`
-`      if(cv.wait_until(lk,timeout)==std::cv_status::timeout)`
-`      break;`
-`   }`
-`   return done;`
-`}`
+    `// <Listing 4.11>`
+    `#include <condition_variable>`
+    `#include <mutex>`
+    `#include <chrono>`
+    `std::condition_variable cv;`
+    `bool done;`
+    `std::mutex m;`
+    `bool wait_loop()`
+    `{`
+    `   auto const timeout= std::chrono::steady_clock::now()+`
+    `   std::chrono::milliseconds(500);`
+    `   std::unique_lock<std::mutex> lk(m);`
+    `   while(!done)`
+    `   {`
+    `      if(cv.wait_until(lk,timeout)==std::cv_status::timeout)`
+    `      break;`
+    `   }`
+    `   return done;`
+    `}`
 
-제한된 시간동안 condition variable을 기다린다면 이런 방법을 권장합니다. 만약 당신이 wait함수로 전제조건(predicate)를 넘기지 않는다면 말이죠. 이 방법으로, 루틴(loop)의 전체 길이는 제한됩니다. 4.1.1에서 보았듯이, spurious wakeup을 다루기 위해선, predicate없이 condition variable을 쓸때는 loop를 사용해야 합니다.  만약 wait_for() 함수가 루프 안에서 사용된다면,  spuriois wake가 발생하기 전까지 거의 최대 길이만큼 대기할 수도 있습니다. 그리고 다음 wait time이 시작되죠. 이렇게 되면 몇번이고 대기를 반복하기 때문에 전체 대기시간은 무기한으로 길어집니다.
+제한된 시간동안 condition variable을 기다린다면 이런 방법을 권장합니다. 만약 당신이 wait함수로 전제조건(predicate)를 넘기지 않는다면 말이죠. 이 방법으로, 루틴(loop)의 전체 길이는 제한됩니다. 4.1.1에서 보았듯이, spurious wakeup을 다루기 위해선, predicate없이 condition variable을 쓸때는 loop를 사용해야 합니다.  만약 `wait_for()` 함수가 루프 안에서 사용된다면,  spuriois wake가 발생하기 전까지 거의 최대 길이만큼 대기할 수도 있습니다. 그리고 다음 wait time이 시작되죠. 이렇게 되면 몇번이고 대기를 반복하기 때문에 전체 대기시간은 무기한으로 길어집니다.
 
 timeout을 명세하는 기초적인 방법들을 알았으니, 이제 timeout을 사용하는 함수들로 넘어가 볼까요.
 
 
 ### timeout을 사용할 수 있는(accept) 함수
 
-timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로세싱에 딜레이를 주는 겁니다. 이렇게 하면 그 thread는 다른 thread들로부터 프로세서를 잡아먹지 않게 되죠. 할게 없으니까요.   당신이 'done'플래그를 루프안에서 poll했던 4.1의 예시에서 봤었죠. 이 역할을 하는 함수가 2개 있는데, std::this_thread::sleep_for()와 std::this_thread::sleep_until()입니다. 이 두 함수는 마치 단순한 알람시계처럼 동작하죠. thread는 임의의 기간(duration)동안 ( sleep_for() ) 또는 임의의 시점(time point)까지 ( sleep_until() ) sleep 상태에 빠지게 되죠. 4.1 부분에서의 예시들은 sleep_for()가 적합하죠. 어떤 일이 주기적으로 진행되어야 하거나, 종료시간(elapsed time)을 고려해야하는 경우들이었습니다. 반면에, sleep_until()은 호출하는 thread가 특정한 시점에 일어나도록 조절할 수 있죠.  새벽에 백업을 시작하도록 한다거나, 오전 6시에 payroll을 출력하도록 한다거나, 또는 비디오를 되감을 때 다음 프레임이 갱신되면 스레드를 종료하도록 하는 것이 가능합니다.
+timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로세싱에 딜레이를 주는 겁니다. 이렇게 하면 그 thread는 다른 thread들로부터 프로세서를 잡아먹지 않게 되죠. 할게 없으니까요.   당신이 'done'플래그를 루프안에서 poll했던 4.1의 예시에서 봤었죠. 이 역할을 하는 함수가 2개 있는데, `std::this_thread::sleep_for()`와 `std::this_thread::sleep_until()`입니다. 이 두 함수는 마치 단순한 알람시계처럼 동작하죠. thread는 임의의 기간(duration)동안 ( `sleep_for()` ) 또는 임의의 시점(time point)까지 ( `sleep_until()` ) sleep 상태에 빠지게 되죠. 4.1 부분에서의 예시들은 `sleep_for()`가 적합하죠. 어떤 일이 주기적으로 진행되어야 하거나, 종료시간(elapsed time)을 고려해야하는 경우들이었습니다. 반면에, `sleep_until()`은 호출하는 thread가 특정한 시점에 일어나도록 조절할 수 있죠.  새벽에 백업을 시작하도록 한다거나, 오전 6시에 payroll을 출력하도록 한다거나, 또는 비디오를 되감을 때 다음 프레임이 갱신되면 스레드를 종료하도록 하는 것이 가능합니다.
 
-물론, timeout의 기능이 sleeping만 있는 것은 아니죠.  이미 봤었지만 future와 condition variable과 timeout을 같이 쓸 수 있습니다.  심지어 뮤텍스로 락을 거는 것도 (뮤텍스가 지원한다면) timeout을 이용해서 할 수 있었죠. 일반적인 std::mutex와 std::recursive_mutex는 잠금시에 timeout을 지원하지 않습니다. 하지만 std::timed_mutex는 지원하죠. std::recursice_timed_mutex도 지원합니다. 이 두 타입들은 try_lock_for()와 try_lock_until() 멤버함수를 지원하고 임의의 기간이나 시점까지 잠금을 얻으려고 하죠. 표 4.1은 C++ 표준 라이브러리에서 timeout을  사용할 수 있는 함수들을 보여줍니다. duration으로 표시된 파라미터들은 std::duration<>의 인스턴스여야만 합니다. 그리고 time_point로 표시된 파라미터들은 std::time_point<>의 인스턴스여야 하죠.
+물론, timeout의 기능이 sleeping만 있는 것은 아니죠.  이미 봤었지만 future와 condition variable과 timeout을 같이 쓸 수 있습니다.  심지어 뮤텍스로 락을 거는 것도 (뮤텍스가 지원한다면) timeout을 이용해서 할 수 있었죠. 일반적인 `std::mutex`와 `std::recursive_mutex`는 잠금시에 timeout을 지원하지 않습니다. 하지만 `std::timed_mutex`는 지원하죠. `std::recursice_timed_mutex`도 지원합니다. 이 두 타입들은 `try_lock_for()`와 `try_lock_until()` 멤버함수를 지원하고 임의의 기간이나 시점까지 잠금을 얻으려고 하죠. 표 4.1은 C++ 표준 라이브러리에서 timeout을  사용할 수 있는 함수들을 보여줍니다. duration으로 표시된 파라미터들은 `std::duration<>`의 인스턴스여야만 합니다. 그리고 `time_point`로 표시된 파라미터들은 `std::time_point<>`의 인스턴스여야 하죠.
 
 <표4.1>
+> 스크린 샷 형태로 추가 예정
 
 이제까지 condition variable, future, promises, 그리고 packaged task에 대해서 다루었습니다. 이 기능들을 사용해서 어떻게 thread들 간의 연산을 동기화할 수 있는지 큰 그림을 그려보죠.
 
 
-## 4. 코드 단순화를 위한 연산의 동기화(Using synchronization of operations to simplㅑfy code)
+## 4. 코드 단순화를 위한 연산의 동기화
+
+> Using synchronization of operations to simplify code
 
 ### future를 사용한 함수형 프로그래밍
 
-On-work
+> On-work
 
 ### 메세지 전달을 통해서 연산 동기화하기
 
-On-work
+> On-work
 
 ## 5.  요약(Summary)
 
 스레드 간 연산을 동기화 하는 건 동시성을 사용하는 프로그램을 작성하는데 중요한 요소입니다. 만약 동기화가 없다면, 그 스레드들은 필수적으로 독립적이고 분리된 어플리케이션들로 작성되어야 할 겁니다. 서로 연관된 일을 처리하는 한 그룹 처럼 움직이도록 말이죠. 이번 단원에서는, **연산들을 동기화하는 다양한 방법**을 다뤘습니다. 간단한 조건 변수, future 와 promise, 그리고 Packaged tasks가 있었죠. **동기화 문제에 어떻게 접근할 것인가**도 다루었습니다.  입력에 따라서만 결과가 나오는 함수형 프로그래밍이나, 스레드간 통신이 비동기 메세징으로 이루어지는 메세지 전달이 있었죠.
 
-많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들이죠.
-
+많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들입니다.
