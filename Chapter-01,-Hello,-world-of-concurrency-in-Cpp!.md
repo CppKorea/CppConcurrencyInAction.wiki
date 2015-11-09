@@ -1,1 +1,11 @@
-Chapter 01, Hello, world of concurrency in C++!
+# Chapter 01, Hello, world of concurrency in C++!
+
+## 1.1 동시성이란 무엇인가?
+
+- 동시성(Concurrency)이란 2가지 이상의 서로 다른 일들을 동시에 발생하는 경우를 의미한다.
+    - 걸으면서 대화하는 행동
+    - 한 손으로 손잡이를 잡으면서 다른 한 손으로 스마트폰을 보는 행동
+
+### 1.1.1 컴퓨터 시스템에서의 동시성
+
+- 컴퓨터에서 동시성이란 
