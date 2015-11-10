@@ -215,33 +215,32 @@ void get_and_process_data()
 	write_result(data_to_process,result);
 }
 ```
-You don’t need the mutex locked across the call to process() , so you manually unlock it before the call (1) and then lock it again afterward (2) .  
-process() 을 호출할 때 mutex 를 lock 할 필요가 없습니다. 
-따라서 process() 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 process() 작업 이후 다시 (2) 에서 획득해야 합니다. ??
-
-Hopefully it’s obvious that if you have one mutex protecting an entire data structure, not only is there likely to be more contention for the lock, but also the potential or reducing the time that the lock is held is less.   
-Hopefully 만약 전체 데이터 구조를 보호하는 하나의 mutex 만을 가지고 있다면, 
-더 많은 lock 경합이 일어날 것이고,
-lock 유지되는 시간을 줄일 가능성이 줄어 들 것입니다. ???
-
-More of the operation steps will require a lock on the same mutex, so the lock must be held longer.   
-more of the operation step 은 같은 mutex 에 대한 lock 을 필요로 할 것이고, lock 은 더 오랜 시간 유지될 것입니다. 
-
-This double whammy of a cost is thus also a double incentive to move toward finer-grained locking wherever possible.  
-따라서 이런 두배의 whammy 비용은 가능한한 세밀한 locking 으로 바꿈으로서 두배의 인센티브가 될 수 있습니다. ??
+- process() 을 호출할 때 mutex 를 lock 할 필요가 없습니다. 
+따라서 process() 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 process() 작업 이후 다시 (2) 에서 획득해야 합니다.  
+	- 만약 전체 데이터 구조를 하나의 mutex 만을 가지고 보호한다면, 
+	더 많은 lock 경합이 일어날 것이고,
+	lock 유지 시간이 길어질 것 입니다.  
+	- more of the operation step 은 같은 mutex 에 대한 lock 을 필요로 할 것이고, 
+	lock 은 더 오랜 시간 유지될 것입니다.   
+	- 따라서 이런 두배의 whammy 비용은 가능한한 세밀한 locking 으로 바꿈으로서 두배의 인센티브로 작용 할 수 있습니다.
 
 
-예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라; lock 의 유지 시간과, lock 유지 동안에 어떤 작업을 할 것인가를 포함합니다.
+
+예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라; 
+lock 의 유지 시간과, lock 유지 동안에 어떤 작업을 할 것인가를 포함합니다.
 일반적으로, lock 은 가능한 필요한 작업을 하는데 걸리는 최소 시간만을 유지해야 합니다.
-이것을 또한 lock 이후 또 다른 lock ( 심지어 이것이 데드락에 빠지지 않는 다는 사실을 알고 있어도 ) 을 하거나, I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 먹는 작업은 절대적으로 필요하지 않는한 해선 안된다는 뜻입니다. 
+이것을 또한 lock 이후 또 다른 lock ( 심지어 이것이 데드락에 빠지지 않는 다는 사실을 알고 있어도 ) 을 하거나, 
+I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 먹는 작업은 절대적으로 필요하지 않는한 해선 안된다는 뜻입니다. 
 
-Listing 3.6 과 3.9 의 교환 연산은 두개의 mutex 의 locking 을 필요로 합니다. 이는 명백하게 각각의 객체에 대해 동시적으로 접근을 필요로 합니다.
-	- Would this make a difference? int s are cheap to copy, so 
-	you could easily copy the data for each object being compared while only holding the lock for that object and then compare the copied values.   
+
+- Listing 3.6 과 3.9 의 교환 연산은 두개의 mutex 의 locking 을 필요로 합니다. 
+이는 명백하게 각각의 객체에 대해 동시적으로 접근을 필요로 합니다. 이게 어떤 차이를 만들까요?
 	- 일반적인 int 형의 데이터 멤버를 비교하는 작업을 시도한다고 가정해 봅시다.
-	이 것이 차이를 만들까요? int 는 복사 비용이 매우 적습니다, 
-	그래서 값의 비교 및 복사를 위해 객체 lock 을 유지하는 동안 쉽게 각각 비교를 위해 객체의 데이터를 복사할 수 있습니다.
-	이것은 각각의 mutex 를 최소한의 양만큼 lock 을 유지했다는 것을 뜻하고, 또한 locking 중 다른 lock 을 하지 않았다는 것을 뜻합니다. ???
+	int 는 복사 비용이 매우 적습니다, 
+	그래서 값의 비교 및 복사를 위해 객체 lock 을 유지하는 동안,
+	각각 객체의 비교를 위한 데이터를 복사할 수 있습니다.  
+	- 이것은 각각의 mutex 를 최소한의 양만큼 lock 을 유지했다는 것을 뜻하고, 
+	또한 locking 중 다른 lock 을 하지 않았다는 것을 뜻합니다.
 	
 
 다음의 listing 에서 보여주는 것에 따르면 클래스 Y 는 이런 케이스를 보여주며, 평등 비교 연산을 하는 예를 보여줍니다.
@@ -279,40 +278,37 @@ class Y
 
 Note, however, that as well as reducing the locking periods so that only one lock is held at a time (and thus eliminating the possibility of deadlock), 
 this has subtly changed the semantics of the operation compared to holding both locks together.   
-하지만 locking 유지 시간이 줄어들어 한 순간에 오직 하나의 lock 이 유지하는 만큼 ( 이것은 데드락의 가능성을 줄입니다. ),
+하지만 locking 유지 시간이 줄어들어 한 순간에 오직 하나의 lock 이 유지하는 만큼 ( 이것은 데드락의 가능성을 줄어듭니다 ),??????
 
 
-In listing 3.10, if the operator returns true , it means that the value of lhs.some_detail at one point in time is equal to the value of rhs.some_detail at another point in time.  
-listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 하나의 포인트 값 lhs.some_detail 는 또다른 포인트 값 rhs.some_detail 이 같다는 것을 의미합니다.
-
-
-이 값은 두 읽기과정 사이에서 어떤 식으로든 변경되었을 수 있습니다; 
-	- 예를 들어, 이 값은 (2)와 (3) 사이에 무의미한 비교 렌더링 사이에서 교환되었을 수 있습니다.
+- listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 포인트 값 lhs.some_detail 은 또다른 포인트 값 rhs.some_detail 이 같다는 것을 의미합니다.
+	- 이 값은 두 읽기과정 사이에서 어떤 식으로든 변경되었을 수 있습니다; 
+	- 예를 들어, 이 값은 (2)와 (3) 사이에 무의미한 비교 렌더링 사이에서 교환되었을 수 있습니다.  
 	인스턴트의 값들이 실제로 같은 순간이 한번도 없었음에도 불구하고 동등 연산자는 참을 리턴할 것입니다.
-	
+
+
 	It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
-그러므로 이런 문제적 상황에서는 조심하는게 중요하다? 
+그러므로 이런 문제적 상황에서는 조심하는게 중요하다?
+이런 문제 유형에서는 연산자의 의미가 변하지 않는다.
 
 
 만약에 전체 실행 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 교착 상태에 빠질 것입니다.
 때때로, 데이터 구조로의 접근이 모두 같은 수준의 레벨이 아닌 경우,  *granularity* 의 적절한 레벨이 없을 수 있습니다.
 이런 상황에서는, 일반적인 std::mutex 대신에 다른 방식을 쓰는 것이 적절할 수 있습니다.
 
-
-
 ## 3.3 Alternative facilities for protecting shared data
 
-mutex 들이 가장 일반적으로 쓰이는 방법이지만, 공유 데이터를 보호할 수 있는 유일한 방법이 아닙니다.
-이런 특정한 상황에서 좀더 적절한 보호를 제공해줄 대안들이 존재합니다.
+- mutex 들이 가장 일반적으로 쓰이는 방법이지만, 공유 데이터를 보호할 수 있는 유일한 방법이 아닙니다.
+이런 특정한 상황에서 좀더 적절한 보호를 제공해줄 대안들이 존재합니다.  
+	- 극단적인 케이스 중 하나는 ( 하지만 일반적으로 일어나는  ) 공유 데이터가 초기화 과정에서 동시 접근에 대한 보호가 필요하지만, 이후 명시적인 동기화는 필요하지 않는 상황입니다.
 
-- 극단적인 하나의 케이스는 ( 하지만 일반적으로 일어나는  ) 공유 데이터가 초기화 과정에서 동시 접근에 대한 보호가 필요하지만, 이후 명시적인 동기화는 필요하지 않는 상황입니다.
 
 This might be because the data is read-only once created, and so there are no possible synchronization issues, or it might be because the necessary protection is performed implicitly as part of the operations on the data.   
 이것은 데이터가 읽기 전용으로 만들어 졌기 때문에,  그리고 동기화 이슈에 관한 가능성이 전혀 없고, 또는 보호가 필요한 부분은 데이터의 대한 작업의 일부로 암시적으로 행해지기 때문입니다. ???
 
 
 In either case, locking a mutex after the data has been initialized, purely in order to protect the initialization, is unnecessary and a needless hit to performance.  
-어느 경우에나, 초기화 보호를 위해 데이터를 초기화 한 후에 mutex locking 하는 것은 불필요 하고 성능에 쓸모없는 영향을 줄 것 입니다.
+어느 경우에나, 초기화 보호를 위해서 데이터를 초기화 한 후에 mutex 를 locking 하는 것은 불필요 하며, 성능에 쓸모없는 영향을 줄 것 입니다.
 이것이 C++ 표준이 초기화 중 공유 데이터를 보호하기 위한 메커니즘을 제공하는 이유 입니다.
 
 ### 3.3.1 Protecting shared data during initialization
@@ -356,13 +352,11 @@ void foo()
 }
 ```
 
-이코드는 불필요한 직렬화 문제를 보여주기 충분한 일반적인 코드 입니다.
-이는 많은 사람들이 더 나은 방법을 위해 노력하고 있는,
+- 이코드는 불필요한 직렬화 문제를 보여주기 충분한 일반적인 코드 입니다.
+이는 많은 사람들이 더 나은 방법을 찾기 위해 노력하고 있는,
 locking 패턴을 두번씩 검사하게 하는 악명 높은 문제입니다
-
 	- 포인터는 (1) 에서 우선 lock 획득 없이 읽고 ( 아래 코드에 있듯이 ), 
 	그리고 포인터가 NULL 일 경우만 lock 을 획득합니다.
-
 	- 포인터는 (2) lock 을 획득하고 다시 검사 합니다.( 두번 검사 하는 부분입니다. ) 
 	이 케이스에서 다른 스레드는 첫번째 포인터 검사와 이 스레드가 lock 을 획득하는 사이에 초기화를 마칩니다.
 
@@ -384,21 +378,15 @@ void undefined_behaviour_with_double_checked_locking()
 
 Unfortunately, this pattern is infamous for a reason: 
 it has the potential for nasty race conditions, because the read outside the lock (1) isn’t synchronized with the write done by another thread inside the lock (3) .   
-불행히도, 이런 패턴은 다음과 같은 이유로 악명이 높습니다:
-> 이것은 잠재적인 nasty 교착 상태입니다, 왜냐하면 lock 의 범위 밖에서 읽는 (1) 은 다른 스레드가 lock 범위 안에서 하는 작업 (3) 쓰기 로 인해 동기화에 실패합니다.
+- 불행히도, 이런 패턴은 다음과 같은 이유로 악명이 높습니다:  
+	-  이것은 잠재적인 nasty 교착 상태입니다, 왜냐하면 lock 의 범위 밖에서 읽는 (1) 은 다른 스레드가 lock 범위 안에서 하는 작업 (3) 쓰기 로 인해 동기화에 실패합니다.
+	- 그 결과로 이것은 자신의 포인터 뿐만 아니라 객체의 포인터 까지 포함시키는 교착 상태를 만들고;
+	심지어 스레드가 다른 스레드로 인해 쓰인 포인터를 확인 한다 해도,
+	그것은 some_resource 의 새로 생긴 인스턴스가 아닐 것이고, 
+	그 결과로 (4) do_somting() 호출 작업은 부정확한 값으로 연산을 하게 될 것입니다.
+- 이는 C++ 에서 데이터 레이스로 정의되는 교착 상태의 한 종류 중 하나입니다. 
+그리고 이는 *undefined behavior* 로 지정되었습니다. 그러므로 이런 문제는 반드시 피해야 합니다.
 
-그 결과로 이것은 자신의 포인터 뿐만 아니라 객체의 포인터 까지 포함시키는 교착 상태를 만들고;
-
-even if a thread sees the pointer written by another thread, it might not see the newly created instance of some_resource , resulting in the call to do_something() (4) operating on incorrect values.   
-
-심지어 스레드가 다른 스레드로 인해 쓰인 포인터를 확인 한다 해도,
-그것은 some_resource 의 새로 생긴 인스턴스가 아닐 것이고, 
-그 결과로 (4) do_somting() 호출 작업은 부정확한 값으로 연산을 하게 될 것입니다.
-
-
-
-이는 C++ 에서 데이터 레이스로 정의되는 교착 상태의 한 종류 중 하나입니다. 그리고 이는 *undefined behavior* 로 지정되었습니다.
-그러므로 이런 문제는 반드시 피해야 합니다.
 
 
 챕터 5에서는 메모리 모델에 대한 상세와, 무엇이 데이터 레이스를 구성하는 가에 대해 논의합니다.
@@ -407,24 +395,21 @@ C++ 표준 위원회 또한 이를 중요한 하나의 시나리오로 보기 �
 C++ 표준 라이브러리는 std::once_flag 와 std::call_once 를 제공하여 이런 상황을 조절할 수 있도록 제공합니다.
 
 
-Rather than locking a mutex and explicitly checking the pointer, 
-every thread can just use std::call_once , 
-safe in the knowledge that the pointer will have been initialized by some thread (in a properly synchronized fashion) by the time std::call_once returns.  
 mutex 를 lokcing 하고 명시적으로 포인터를 검사하는 것 보다, 
 모든 스레드가 std::call_once 를 사용하는 것만으로도, 
-포인터가 몇몇 스레드에 의해 초기화가 될 것임을 ( 적절한 동기화 방법으로 )  ????
-std::call_once 리턴
+the pointer will have been initialized by some thread (in a properly synchronized fashion) by the time std::call_once returns.
+가 안전하다는 것을 확신 할 수 있습니다.
 
 Use of std::call_once will typically have a lower overhead than using a mutex explicitly, 
 especially when the initialization has already been done, so should be used in preference where it matches the required functionality.  
 std::call_once 의 사용은 일반적으로 명시적인 mutex 의 사용 하였을 때 보다 오버헤드가 적습니다.  
-	- 특히 이미 초기화가 끝나, 필요한 기능과 일치할 때 오버헤드가 적습니다. ???
+특히 이미 초기화가 끝나, 필요한 기능과 일치할 때 오버헤드가 적습니다. ???
 
 
 다음의 예는 listing 3.11 과 같은 작업을 하지만, std::call_cone 를 이용하여 다시 작성하였습니다.
 
 In this case, the initialization is done by calling a function, but it could just as easily have been done with an instance of a class with a function call operator.   
-이 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 함수 호출 연산자의 클래스 인스턴스에 의해 쉽게 수행 할 수 있습니다.
+이 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 함수 호출 연산자의 클래스 인스턴스로도 쉽게 수행 될 수 있습니다.
  
 인수로 함수나 조건을 받는 표준 라이브러리의 대부분 함수들과 마찬가지로, 
 std::call_once 는 어떠한 함수나 호출 가능한 객체 와 함께 수행합니다.
@@ -476,52 +461,42 @@ class X
 };
 ```
 
-In that example, the initialization is done either by the first call to send_data() (1) or by the first call to receive_data() (3) .   
-이 예제에서, 초기화는 (1) send_data() 의 첫 호출 또는 (3) receive_data() 의 첫 호출 때 이루어 집니다.
+- 이 예제에서, 초기화는 (1) send_data() 의 첫 호출 또는 (3) receive_data() 의 첫 호출 때 이루어 집니다.
 
 
 The use of the member function open_connection() to initialize the data also requires that the this pointer be passed in.  
-데이터 초기화를 위한 멤버 함수 open_connection() 의 사용은 패스드 인 된 포인터를 필요로 합니다 ??
+데이터 초기화를 위한 멤버 함수 open_connection() 는 의 사용은 패스드 인 된 포인터를 필요로 합니다 ??
 
 Just as for other functions in the Standard Library that accept callable objects, such as the constructor for std::thread and std::bind() ,   
 표준 라이브러리에서 std::thread 나 std::bind() 의 생성자와 같은 호출가능한 객체의 접근 하는 다른 함수와 같이 ??
 
 	 
-this is done by passing an additional argument to std::call_once() (2) .  
 이것은 (2) std::call_once() 에 추가적인 인자를 전달함으로서 이루어집니다.
-
-
-It’s worth noting that, like std::mutex , std::once_flag instances can’t be copied or moved,   
 이것은 말할필요도 없이 std::mutex 처럼 std::once_flage 인스턴스는 복사할수도 이동할수도 없습니다.
-
-so if you use them as a class member like this, you’ll have to explicitly define these special member functions should you require them.  
-그렇기 때문에 당신이 이처럼 클래스 멤버로 사용한다면, 당신은 명시적으로 이러한 특별한 멤버 함수가 필요하다는 것을 정의해야 합니다?
+그렇기 때문에 이처럼 클래스 멤버로 사용하려 한다면, 명시적으로 이러한 특별한 멤버 함수가 필요하다는 것을 정의해야 합니다.
 
 
-One scenario where there’s a potential race condition over initialization is that of a local variable declared with static .   
 초기화 상황에서의 잠재적 교착 상태에 대한 시나리오는 정적으로 지역 변수를 선언하는 것 입니다.
 
-
 The initialization of such a variable is defined to occur the first time control passes through its declaration;   
-이러한 변수의 초기화는 처음 선언때 제어가 발생하도록 정의되어 있습니다. ??
+이러한 변수의 초기화는 처음 선언때만 정의되도록 제어됩니다.
 
 for multiple threads calling the function, this means there’s the potential for a race condition to define first.   
 함수에서 멀티 스레드를 부르기 위해서, ??
 
-On many pre-C++11 compilers this race condition is problematic in practice, because multiple threads may believe they’re first and try to initialize the variable, or threads may try to use it after initialization has started on another thread but before it’s finished.    
-멀티 스레드는 자신들이 처음으로 변수를 초기화 하고 있다고 믿고 있거나, 다른 스레드가 초기화가 미쳐 끝마치기 이전에 이 것을 사용하려고 합니다. 따라서 이런 교착 상태는 많은 C++11 이전의 컴파일러들에게 실질적 문제입니다.
+
+C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제입니다. 
+멀티 스레드가 자신들이 처음으로 변수를 초기화 하고 있다고 믿고 있거나, 
+다른 스레드가 초기화가 미쳐 끝마치기 이전에 이 것을 사용하려고 하기 때문입니다.
 
    
 In C++11 this problem is solved: the initialization is defined to happen on exactly one thread, and no other threads will proceed until that initialization is complete,   
-C++11 에서 이런 문제가 해결되었습니다. : 초기화는 정확히 한 스레드에서 일어나도록 정의하고, 다른 어떤 스레드도 초기화가 마치기 전까지 진행하지 안습니다.
-   
-
-so the race condition is just over which thread gets to do the initialization rather than anything more problematic.   
-그렇기 때문에 이런 초기화에서의 교착 상태는 어떤 문제도 되지 않습니다. ??
+C++11 에서 이런 문제가 해결 되었습니다 : 
+> 초기화는 정확히 한 스레드에서 일어나도록 정의하고, 다른 어떤 스레드도 초기화가 마치기 전까지 진행할 수 없습니다. 따라서 이런 어떤 스레드가 초기화를 진행 할지에 대한  교착문제는 어떤 문제도 되지 않습니다.
 
 
 This can be used as an alternative to std::call_once for those cases where a single global instance is required:  
-이것은 단일 전역 인스턴스가 필요로 하는 std::call_once 의 대안으로 사용 가능합니다.  ???? 
+이것은 단일 전역 인스턴스를 필요로 하는 부분의 대안으로 
 
 
 ```c++
