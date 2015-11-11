@@ -46,10 +46,7 @@
 ### 1.4.1 Hello, Concurrent World
 
 ```C++
- 	char ch = 7;		 	char ch = 7;
- 	void* pv = &ch;		 	void* pv = &ch;
- 	int* pi = pv;	// C++(style)이 아님 // not C++		 	int* pi = pv;	// C++(style)이 아님 // not C++
- 	*pi = 999;		// &ch 근처의 sizeof(int) 바이트를 덮어씀 // overwrite sizeof(int) bytes near &ch		 	*pi = 999;		// &ch 근처의 sizeof(int) 바이트를 덮어씀 // overwrite sizeof(int) bytes near &ch
--		+```
+    char ch = 7;
+```
 
 ## 1.5 정리
