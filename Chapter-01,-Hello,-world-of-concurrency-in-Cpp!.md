@@ -46,7 +46,19 @@
 ### 1.4.1 Hello, Concurrent World
 
 ```C++
-    char ch = 7;
+    #include <iostream>
+    #include <thread>
+
+    void Hello()
+    {
+        std::cout << "Hello, Concurrent World!\n";
+    }
+
+    int main()
+    {
+        std::thread t(Hello);
+        t.join();
+    }
 ```
 
 ## 1.5 정리
