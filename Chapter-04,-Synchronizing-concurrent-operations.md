@@ -166,7 +166,78 @@ timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로�
 
 > Using synchronization of operations to simplify code
 
+이번 단원에서 그동안 설명했던 동기화 기능들을 사용하는 것은 당신이 동기화가 필요한 연산에 집중할 수 있도록 해줍니다.
+코드 단순화를 도울 수 있는 방법 중 하나는, 프로그램의 병렬성에 대해서 코드를 좀 더 함수적(funtional)으로 작성하는(accomodates) 접근법을 취하는 것입니다.
+Thread간의 데이터를 공유하는 것 보다, 각 연산(task)들에게 필요한 정보가 주어지고, 결과가 다른 thread들에게 `future`를 사용해서 전파(disseminate)되는 것이죠.
+
 ### future를 사용한 함수형 프로그래밍
+
+함수형 프로그래밍(FP : Functional Programming)이라는 용어는 함수의 결과가 오직 그 함수에게 전달되는 매개변수(parameter)에 의해서만 결정되고, 함수 외부의 상태와는 분리되어 있는(의존하지 않는) 프로그래밍 스타일을 의미합니다.  이런 방법은 함수의 수학적 개념과 관련되어 있습니다. 그리고 이것의 의미는, 함수를 같은 인자(parameter)로 2번 호출하면, 그 결과는 완전히 똑같다는 것이죠. 이것이 C++ 표준 라이브러리에 있는 `sin`, `cos`, 그리고` sqrt`와 같은 수학적인 함수들의 속성(property)입니다. 단순한 타입들의 기본연산도 마찬가지 입니다. `3+3`, `6*9`, `1.3/4.7`처럼요. 순수한(pure) 함수의 효과는 온전히 반환 값으로만 제한됩니다.
+
+> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기.
+
+이렇게 되면 생각하기 쉬워집니다. 특히 동시성(concurrency)이 개입할때 그렇죠. 왜냐하면 공유 메모리와 관련된 (3장에서 다루었던) 대부분의 문제들이 사라지니까요. 공유 데이터에 변경이 없다면, 경쟁 상태(race condition)가 사라지고, 따라서 공유 데이터를 `mutex`를 사용해서 보호할 필요도 없어집니다. 마치 병렬적인 시스템에서 프로그래밍을 하는데 점차 더 사용되고 있는 Haskell 프로그래밍 언어처럼 강력한 단순화를 보여주죠. Haskell에서 모든 함수들은 기본적으로(by default) 순수(pure)합니다. 대부분이 순수하기 때문에, 순수하지 않은(impure) 함수들은 실제로 공유 상태를 변경합니다. 그러니 어떻게 이 순수하지 않은 함수들이 어플리케이션(application)의  전체구조에 적합하게 사용될지 고려하기(reason) 쉬워지는 것이죠.
+함수형 프로그래밍의 이점들은 함수형 프로그래밍 패러다임에만 국한되지는 않습니다. 무엇보다(however), C++는 멀티 패러다임 언어이고, 프로그램을 함수형 프로그래밍 스타일로 작성하는 것이 가능합니다. C++11은  C++98에 비해 이 부분에서도 쉽죠.  
+람다(lambda) 함수(Ref : appendix A, section A.7),  
+Boost와 TR1의 `std::bind`와의 병합(incorporation),  
+`auto` 자동 타입 추론기능(Ref : appendix A, section A.7)가 있으니까요.  
+그리고 `future`는 C++에서 FP 스타일 동시성을 구현하는 마지막 요소 입니다. `future`는 thread들간에 전달될 수 있고, 한 계산의 결과를 다른 계산의 결과에 의존하도록 만들 수 있습니다. **공유 데이터에 대한 명시적 접근 없이 말이죠.**  
+
+#### FP-스타일 Quick-Sort
+FP-스타일 동시성을 위해서 `future`를 사용하는 것을 보여드리죠. 단순한 Quick-Sort 알고리즘을 통해서 확인해봅시다. 이 알고리즘의 기본 아이디어는 단순한데, 값들의 리스트(선형 집합)가 주어지면, 리스트의 한 원소 기준점(pivot)으로 삼고, 리스트를 기준점보다 작은 부분(partition)과 크거나 같은 부분으로 나눕니다. 
+A sorted copy of the list is obtained by sorting the two sets and returning the sorted list of values less than the pivot, followed by the pivot, followed by the sorted list of values greater than or equal to the pivot. 
+그림 4.2는 10개의 정수가 이 방법으로 정렬되는 것을 보여줍니다. FP-스타일의 절차적인 구현형태는 아래쪽에 있습니다. 이 구현은 `std::sort()`처럼 배치상태를 바꾸기 보다는 리스트를 값으로 반환(return by value) 합니다.
+
+```
+// [Listing 4.12 : A sequental implementation of Quicksort]
+
+template <typename T>
+std::list<T> sequential_quick_sort(std::list<T> input)
+{
+     if( input.empty() ){
+          return input;
+     }
+
+     std::list<T> result;    
+
+     result.splice( result.begin(), input, input.begin() );     // 1.
+
+     T const& pivot = *result.begin();          // 2.
+
+     auto divide_point = std::partition( input.begin(), input.end() ,
+                    [&](T const& t) {return t<pivot;}  
+               );     // 3. 
+
+     std::list<T> lower_part;
+     lower_part.splice( lower_part.end(), input, input.begin(), divide_point );     // 4.
+
+     auto new_lower( 
+               sequential_quick_sort( std::move(lower_part) )  );     // 5.
+     auto new_higher(
+               sequential_quick_sort( std::move(input) )  );     // 6. 
+
+     result.splice(result.end(), new_higher);     // 7.
+     result.splice(result.begin(), new_lower);     // 8.
+     
+     return result;
+}
+```
+
+비록 FP-스타일이긴 하지만, 이대로라면 많은 복사가 발생하게 됩니다. 그렇기 때문에 내부적으로는 '일반적인' 스타일을 사용할 필요가 있죠.  
+\1. 당신은 `splice()`를 사용해서 리스트를 잘라내면서 첫번째 원소를 기준점(pivot)으로 지정합니다.  
+\2. 이 방법은 잠재적으로 차선의(suboptimal) 정렬(비교나 교환횟수의 측면에서)로 이어집니다만,`std::list`로 무엇인가 하는 것은 리스트 순회로 인해서 시간을 더 소비할 여지가 있습니다.  
+\3. 다음에는 `std::partition`을 사용해서 리스트를 pivot보다 작은 값들과 작지 않은 값들로 분할(divide)합니다.  
+
+분할 기준을 명시하는 가장 쉬운방법은 람다(lambda) 함수를 사용하는 것입니다. 참조 캡쳐(reference capture)를 사용해서 pivot을 값으로 복사하는것을 방지해야 하죠. (Ref : appendix A, section A.7)  
+
+\4. 이제, FP스타일 형식(interface)으로 최적화되었습니다. 그러니 만약 당신이 절반으로 나누어 재귀를 사용하면, 2개의 리스트들이 필요하죠. 이 부분은 `splice()`를 사용해, `input`에서 `divide_point`까지 잘라내어 `lower_part`리스트로 집어넣으면 됩니다.  
+\5.\6. 이렇게 하면 남아있는 값들은 `input`에 남아있게 되죠. 이 두 리스트(`input`과 `lower_part`)를 재귀호출로 정렬합니다.  
+
+\7. 여기서도 `std::move`를 사용하면 다시 복사를 막을 수 있죠. 결과값은 묵시적으로 옮겨집니다. 마지막으로, `splice()`를 다시 쓰면 result를 올바른 순서로 맞추게 됩니다(piece). new_higher 값은 마지막에 위치하게  되죠.  
+\8. `new_higher`값은 pivot 뒤에 위치하며, `new_lower`값은 시작부분, `pivot`앞쪽에 위치합니다.  
+
+
+#### FP-스타일 병렬(parallel) Quick-Sort
 
 > On-work
 
