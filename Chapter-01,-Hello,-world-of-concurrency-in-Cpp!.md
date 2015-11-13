@@ -43,6 +43,15 @@
 
 → 컴파일러의 확장 기능 없이는 멀티스레딩 애플리케이션을 만들 수 없었음
 
+- 컴파일러 벤더들은 멀티스레딩을 위한 확장 기능을 추가
+  - POSIX C Standard
+  - Microsoft Windows API
+  - MFC
+  - C++ Runtime Library
+    - Boost
+    - ACE
+
+
 ### 1.3.2 새 표준에서의 동시성 지원
 
 ### 1.3.3 C++ 스레드 라이브러리의 효율성
