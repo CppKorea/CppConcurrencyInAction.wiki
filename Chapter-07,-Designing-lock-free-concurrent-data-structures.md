@@ -199,6 +199,7 @@ and the 7 lines of the basic lock-free stack without memory management in listin
 lock free 큐를 작성하는 것으로 이동하여, 비슷한 패턴을 볼수 있다. lock free 코드에서 복잡한 많은 것들은 메모리 관리하는 것부터 온다.  
 
 ## Writing a thread-safe queue without locks
+test...
 # Guidelines for writing lock-free data structures
 ## Guidelines: use std::memory_order_seq_cst for prototyping
 ## Guidelines: use a lock-free memory reclamation scheme
