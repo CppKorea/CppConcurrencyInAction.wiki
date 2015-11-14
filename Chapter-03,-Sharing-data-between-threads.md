@@ -112,12 +112,13 @@ class X
 			- 자동적으로 소유권이 전달됩니다.
 
 			
-std::unique_lock 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
+- std::unique_lock 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
 	- 부록 A 의 섹션 A.1.1 보면 에 더 많은 move semantic 에 대해 알 수 있습니다.  
 
-사용법 중 하나는 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다, 
+- 이 std::unique_lock 의 사용 방법 중 하나는 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다, 
 그래서 호출자는 동일한 lock 의 보호아래 추가적인 작업 수행이 가능해집니다.  
-아래의 코드는 이러한 예제 중 하나입니다. get_lock() 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 prepare_date() 를 수행합니다.
+
+- 아래의 코드는 이러한 예제 중 하나입니다. get_lock() 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 prepare_date() 를 수행합니다.
 
 
 ```c++
@@ -137,8 +138,8 @@ void process_data()
 }
 ```
 
-lk 는 함수안에서 automatic 변수로 선언되었기 때문에, 이것은 std:move() 없이 직접적으로 반환 가능합니다; 
-> 컴파일러는 move constructor 호출을 담당합니다.
+- lk 는 함수안에서 automatic 변수로 선언되었기 때문에, 이것은 std:move() 없이 직접적으로 반환 가능합니다; 
+	- 컴파일러는 move constructor 호출을 담당합니다.
 
 
 - process_data() 함수는 (2) 의 std::unique_lock 인스턴스가 소유하고 있던 소유권을 직접적으로 전달 받을 수 있습니다,
@@ -151,7 +152,8 @@ lk 는 함수안에서 automatic 변수로 선언되었기 때문에, 이것은 
 	
 - 이 케이스에서, 데이터로의 모든 접근은 이 gateway 클래스를 통합니다.
 	- 데이터에 접근하기를 원할 때, 
-	락을 걸 수 있는 *gateway class* ( 앞선 예제에서 get_lock() 과 같은 함수 ) 의 객체를 획득 합니다. 그러면 *gateway* 객체의 멤버 함수를 통해 데이터에 접근할 수 있습니다.  
+	락을 걸 수 있는 *gateway class* ( 앞선 예제에서 get_lock() 과 같은 함수 ) 의 객체를 획득 합니다. 
+	그러면 *gateway* 객체의 멤버 함수를 통해 데이터에 접근할 수 있습니다.  
 	- 작업이 끝나면, *gateway* 객체를 파괴하여, 
 	락을 해제하고, 다른 스레드가 보호 데이터에 접근을 할 수 있도록 해야 합니다.  
 	- 이 *gateway* 객체는 이동가능하고 ( 때문에 함수에 의해 반환 가능합니다 ), 
@@ -163,28 +165,28 @@ lk 는 함수안에서 automatic 변수로 선언되었기 때문에, 이것은 
 	- std::unique_lock 은 mutex 와 같은 기본적인 locking 과 unlocking 멤버 함수 기능을 제공합니다. 
 	- 이를 제공합으로서 이것은 std::lock 과 같이 generic functions 과 같이 사용 가능합니다.
 
-- std::unique_lock 객체가 파괴되기전 lock 을 해제가 가능 하다는 건, 특정한 코드 branch 에서 lock 이 명백하게 필요 없어 졌을 때 lock 을 선택적으로 해제할 수 있음을 의미합니다.
+- std::unique_lock 객체가 파괴되기전 lock 을 해제가 가능 하다는 건, 
+	특정한 코드 branch 에서 lock 이 명백하게 필요 없어 졌을 때 lock 을 선택적으로 해제할 수 있음을 의미합니다.
 	- 이것은 애플리케이션의 성능에 매우 중요한 요소가 됩니다. 
 		- 필요 이상으로 lock 을 잡고 있으면, lock 을 대기하는 다른 스레드가 필요이상으로 오래 진행을 방해 받기 때문입니다. 
 
 
 ### 3.2.8 Locking at an appropriate granularity
 
-lock 의 *granularity* 는 이전 섹션 3.2.3 다뤘습니다 : 
-> lock 의 *granularity* 는 single lock 에 의해 보호되는 데이터의 양을 설명하기 위한 *hand-waving* 용어입니다. 
+- lock 의 *granularity* 는 이전 섹션 3.2.3 다뤘습니다 : 
+	-  lock 의 *granularity* 는 single lock 에 의해 보호되는 데이터의 양을 설명하기 위한 *hand-waving* 용어입니다. 
 
 - 세밀한 lock 은 작은 양의 데이터를 보호하고, 대단위 lock 은 많은 양의 데이터를 보호합니다.
-- 대단위 lock 에 의한 데이터의 보호받음을 보장 하는것 뿐 아니라 lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 매우 중요한 이슈입니다.
+- 대단위 lock 에 의한 데이터의 보호받음을 보장 하는것 뿐 아니라 
+lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 매우 중요한 이슈입니다.
 
 
-우리는 일상 생활에서 다음과 같은 매우 짜증 스러운 상황을 본 적이 있을 것 입니다.
-당신은 슈퍼마켓에서 야채로 꽉찬 카트를 가지고 계산을 위해 줄서서 기다리고 있습니다. 
-그런데 이 때 계산을 받고 있던 사람이 갑자기 크랜배리 소스를 빠뜨린 것을 깨닫고는 기다리는 모두를 뒤로한채 그것을 찾으러 가버렸습니다.
-또는 계산원은 계산할 준비를 하고 있고 손님은 돈을 지불하기 위해 지갑을 찾기 시작했습니다.
-만약 모든 사람이 사려고 한 물건을 이미 다 준비하였고, 
-적절한 지불 수단을 미리 준비한 상태에서 체크아웃을 한다면 모든 작업 진행이 더 쉬워질 것 입니다.
-
-
+- 우리는 일상 생활에서 다음과 같은 매우 짜증 스러운 상황을 본 적이 있을 것 입니다.  
+	- 당신은 슈퍼마켓에서 야채로 꽉찬 카트를 가지고 계산을 위해 줄서서 기다리고 있습니다. 
+	그런데 이 때 계산을 받고 있던 사람이 갑자기 크랜배리 소스를 빠뜨린 것을 깨닫고는 기다리는 모두를 뒤로한채 그것을 찾으러 가버렸습니다.
+	또는 계산원은 계산할 준비를 이제 막 하고 있고 손님은 계산대 앞에서 지갑을 찾기 시작했습니다.
+	만약 이 때 모든 사람이 사려고 한 물건을 이미 다 준비하고,
+	적절한 지불 수단을 미리 준비한 상태에서 체크아웃을 한다면 모든 작업 진행이 더 쉬워질 것 입니다.
 - 이와 같은 일은 스레드에도 적용됩니다.  
 	- 만약 다중 스레드가 같은 자원을 기다리고 있다면 ( 계산하는 직원 ), 
 	그리고 어떤 스레드가 필요 이상으로 lock 을 획득 하고 있다면, 
@@ -199,7 +201,8 @@ lock 의 *granularity* 는 이전 섹션 3.2.3 다뤘습니다 :
 	또한 다중 스레드의 이점 역시 사라질 것 입니다.
 
 
-std::unique_lock 는 이런 상황에 유용합니다. 왜냐하면 코드가 더이상 공유 데이터에 접근할 필요가 없을 때 unlock() 을 호출할 수 있고, 다시 접근이 필요할 때 코드에서 다시 lock() 을 호출할 수 있기 때문입니다.
+- std::unique_lock 는 이런 상황에 유용합니다. 왜냐하면 코드가 더이상 공유 데이터에 접근할 필요가 없을 때 unlock() 을 호출할 수 있고, 
+	다시 접근이 필요할 때 코드에서 다시 lock() 을 호출할 수 있기 때문입니다.
 
 
 ```c++
@@ -226,7 +229,7 @@ void get_and_process_data()
 
 
 
-예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라; 
+- 예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라; 
 lock 의 유지 시간과, lock 유지 동안에 어떤 작업을 할 것인가를 포함합니다.
 일반적으로, lock 은 가능한 필요한 작업을 하는데 걸리는 최소 시간만을 유지해야 합니다.
 이것을 또한 lock 이후 또 다른 lock ( 심지어 이것이 데드락에 빠지지 않는 다는 사실을 알고 있어도 ) 을 하거나, 
@@ -243,7 +246,7 @@ I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 먹는 작�
 	또한 locking 중 다른 lock 을 하지 않았다는 것을 뜻합니다.
 	
 
-다음의 listing 에서 보여주는 것에 따르면 클래스 Y 는 이런 케이스를 보여주며, 평등 비교 연산을 하는 예를 보여줍니다.
+- 다음의 listing 에서 보여주는 것에 따르면 클래스 Y 는 이런 케이스를 보여주며, 평등 비교 연산을 하는 예를 보여줍니다.
 
 ####Listing 3.10 Locking one mutex at a time in a comparison operator
 ```c++
@@ -271,15 +274,15 @@ class Y
 
 ```
 
-이 예제에서, 비교 연산자는 멤버 함수 get_detail() (2), (3) 에서 비교될 값을 첫번째로 검색합니다.
+- 이 예제에서, 비교 연산자는 멤버 함수 get_detail() (2), (3) 에서 비교될 값을 첫번째로 검색합니다.
 이 함수는 (1) lock 으로 보호되는 동안에 값을 검색합니다. 
 비교 연산자는 검색한 값들을 비교합니다. (4)
 
 
 Note, however, that as well as reducing the locking periods so that only one lock is held at a time (and thus eliminating the possibility of deadlock), 
 this has subtly changed the semantics of the operation compared to holding both locks together.   
-하지만 locking 유지 시간이 줄어들어 한 순간에 오직 하나의 lock 이 유지하는 만큼 ( 이것은 데드락의 가능성을 줄어듭니다 ),??????
-
+하지만 이런 semantics of the operation 의 미묘한 차이는 각자 lock 을 유지했을 때와 비교하여,
+locking 유지 시간이 줄어드는 만큼 한 순간에 오직 하나의 lock 이 유지된 다는 점을 주의해야 합니다. ( 이것은 데드락의 가능성을 줄어듭니다 )???
 
 - listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 포인트 값 lhs.some_detail 은 또다른 포인트 값 rhs.some_detail 이 같다는 것을 의미합니다.
 	- 이 값은 두 읽기과정 사이에서 어떤 식으로든 변경되었을 수 있습니다; 
@@ -287,12 +290,12 @@ this has subtly changed the semantics of the operation compared to holding both 
 	인스턴트의 값들이 실제로 같은 순간이 한번도 없었음에도 불구하고 동등 연산자는 참을 리턴할 것입니다.
 
 
-	It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
-그러므로 이런 문제적 상황에서는 조심하는게 중요하다?
-이런 문제 유형에서는 연산자의 의미가 변하지 않는다.
+It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
+그러므로 이런 semantics of the operation 의 변화가 일어나는 상황에서는 조심하는게 중요합니다.
+이런 문제 유형에서는 연산자의 의미가 변하지 않는다.?????
 
 
-만약에 전체 실행 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 교착 상태에 빠질 것입니다.
+- 만약에 전체 실행 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 교착 상태에 빠질 것입니다.
 때때로, 데이터 구조로의 접근이 모두 같은 수준의 레벨이 아닌 경우,  *granularity* 의 적절한 레벨이 없을 수 있습니다.
 이런 상황에서는, 일반적인 std::mutex 대신에 다른 방식을 쓰는 것이 적절할 수 있습니다.
 
@@ -478,14 +481,12 @@ Just as for other functions in the Standard Library that accept callable objects
 
 초기화 상황에서의 잠재적 교착 상태에 대한 시나리오는 정적으로 지역 변수를 선언하는 것 입니다.
 
-The initialization of such a variable is defined to occur the first time control passes through its declaration;   
-이러한 변수의 초기화는 처음 선언때만 정의되도록 제어됩니다.
-
+이러한 변수의 초기화는 처음 변수의 선언때만 정의되도록 제어됩니다.
 for multiple threads calling the function, this means there’s the potential for a race condition to define first.   
-함수에서 멀티 스레드를 부르기 위해서, ??
+멀티 스레드에서 함수를 호출하기 위해서, ???
 
 
-C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제입니다. 
+C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제가 됩니다. 
 멀티 스레드가 자신들이 처음으로 변수를 초기화 하고 있다고 믿고 있거나, 
 다른 스레드가 초기화가 미쳐 끝마치기 이전에 이 것을 사용하려고 하기 때문입니다.
 
@@ -508,109 +509,46 @@ my_class& get_my_class_instance()
 }
 ```
 
-Multiple threads can then call get_my_class_instance() safely (1) , without having to worry about race conditions on the initialization.  
 멀티 스레드는 초기화 과정에서의 교착 상태에 대한 어떠한 걱정없이 (1) get_my_class_instance() 를 안전하게 호출할 수 있습니다.
-
-
-Protecting data only for initialization is a special case of a more general scenario:  
-초기화 과정에서만의 데이터 보호는 좀더 일반적인 시나리오에서의 특별한 케이스입니다. ??
-
-
-that of a rarely updated data structure. For most of the time, such a data structure is read-only and can therefore be merrily read by multiple threads concurrently, but on occasion the data structure may need updating. 
+초기화 과정에서만의 데이터 보호는 좀더 일반적인 시나리오에서의 특별한 경우입니다.
 가끔씩 갱신되는 데이터 구조가 있습니다. 대부분의 경우, 이러한 데이터 구조는 읽기 전용이고, 멀티 스레드에 의해 동시적으로 쉽게 읽혀 집니다, 하지만 때때로 데이터 구조의 갱신이 필요할 때가 있습니다.
 
 
 What’s needed here is a protection mechanism that acknowledges this fact.
-이러한 사실을 인정하고 보호 메커니즘을 필요로 합니다.
+이러한 사실을 인정하고 보호 메커니즘을 필요로 합니다. ??
 
 
 
 ### 3.3.2 Protecting rarely updated data structures
 
-Consider a table used to store a cache of DNS entries for resolving domain names to their corresponding IP addresses. 
-도메인 네임을 올바른 IP 주소로 풀어주는 DNS 엔트리의 캐시를 저장하는 테이블을 생각해 봅시다.
-
-
-Typically, a given DNS entry will remain unchanged for a long period of time—in many cases DNS entries remain unchanged for years.
-전형적으로 주어진 DNS 엔트리는 대부분의 경우 오랜시간 동안 변함 없이 몇년동안 남겨져 있을 것 입니다.
-
-
-Although new entries may be added to the table from time to time as users access different websites, this data will therefore remain largely unchanged throughout its life.
-그럼에도 불구하고, 유저이 다른 웹 사이트에 방문함에 따라 새로운 엔트리는 시간이 갈수록 테이블에 쌓여가고, 그러므로 데이터는 큰 변함없이 남아있을 것 입니다.
-
-
-It’s important that the validity of the cached entries be checked periodically, but this still requires an update only if the details have actually changed.
-이것이 바로 주기적인 캐시 엔트리의 유효성 검사의 중요성 입니다, 하지만 이것은 여전히 실질적 변화가 있을 때 갱신을 필요로 합니다.
-
-
-Although updates are rare, they can still happen, and if this cache is to be accessed from multiple threads, it will need to be appropriately protected during updates to ensure that none of the threads reading the cache see a broken data structure.
-정보의 갱신이 매우 적음에도 불구하고, 그 일은 여전히 발생하며, 만약 이 캐시에 멀티스레드가 접근한다면, 어떤 스레드도 broken 데이터 구조를 읽지 않음을 보장하도록 데이터 갱신동안의 적절한 보호를 필요로 할 것입니다.
-
-
-In the absence of a special-purpose data structure that exactly fits the desired usage and that’s specially designed for concurrent updates and reads (such as those in chapters 6 and 7),
-읽기와 갱신의 동시성을 고려하여 이에 맞게 디자인 ( 6 장과 7 장에 나온 ) 되거나 목적에 맞는 데이터 구조의 부재에서, 
-
-
-such an update requires that the thread doing the update have exclusive access to the data structure until it has completed the operation. 
+- 도메인 네임을 올바른 IP 주소로 풀어주는 DNS 엔트리의 캐시를 저장하는 테이블을 생각해 봅시다.
+일반적으로 주어진 DNS 엔트리는 대부분의 경우 오랜시간 동안 변함 없이 몇년동안 남겨져 있을 것 입니다.
+유저가 다른 웹 사이트에 방문함에 따라 새로운 엔트리는 시간이 갈수록 테이블에 쌓여가고, 그러므로 데이터는 큰 변함없이 남아있을 것 입니다.  
+	- 이것이 바로 주기적인 캐시 엔트리의 유효성 검사의 중요성 입니다, 하지만 이것은 여전히 실질적 변화가 있을 때만 갱신을 필요로 합니다.
+	- 정보의 갱신이 매우 적음에도 불구하고, 이런 일은 여전히 발생하며, 만약 이 캐시에 멀티스레드가 접근한다면, 어떤 스레드도 broken 데이터 구조를 읽지 않음을 보장하도록 데이터 갱신동안의 적절한 보호를 필요로 할 것입니다.
+	- 읽기와 갱신의 동시성을 고려하여 이에 맞는 특별히 디자인 ( 6 장과 7 장에 나온 ) 되거나 이런 특정한 목적에 맞는 데이터 구조가 없이는,
 이러한 종류의 업데이트는 스레드가 작업이 완료될 때 까지 데이터 구조에 상호 배제적으로 접근하는 방식이 필요로 합니다.
-
-
-
-Once the change is complete, the data structure is again safe for multiple threads to access concurrently. 
 변경이 끝나면, 데이터 구조는 다시금 멀티 스레드의 동시적인 접근에서 안전해 집니다.
 
 
-Using a std::mutex to protect the data structure is therefore overly pessimistic, because it will eliminate the possible concurrency in reading the data structure when it isn’t undergoing modification; what’s needed is a different kind of mutex.
-std::mutex 를 데이터 구조 보호에 사용하는 것은 지나치게 비관적인 방법입니다, 데이터 구조가 수정 없이 읽기만 한다면 이는 데이터의 동시적 읽기의 가능성을 제거하게 됩니다. 따라서 우리는 다른 종류의 mutex 가 필요합니다.
+- std::mutex 를 데이터 구조 보호에 사용하는 것은 지나치게 비관적인 방법입니다, 데이터 구조가 수정 없이 읽기만 한다면 이는 데이터의 동시적 읽기의 가능성을 제거하게 됩니다. 따라서 우리는 다른 종류의 mutex 가 필요합니다.
+	- 이러한 종류의 mutex 는 전형적으로 리더스-라이트 mutex 라고 부릅니다. 이는 두가지 종류의 사용법이 있는데 배타적으로 단 하나의 "wirter" 또는 공유 스레드만 접근 가능한 방법과, 동시적으로 읽기 가능한 "reader"  멀티 스레드 들 입니다.
+	- The new C++ Standard Library doesn’t provide such a mutex out of the box, although one was proposed to the Standards Committee. 
+	- 새로운 C++ 표준 라이브러리는 표준 위원회에 제시되었음에도 불구하고, 이런 특별한 mutex 를 제공하지 않습니다.
+	- 이 제안이 받아들여지지 않았기 때문에, 이번 섹션의 예제에서 Boost 라이브러리를 사용합니다. 이 Boost 라이브러리는 이런 제안에 기반됩니다.
+	
+- 챕터 8 에서 다루게 되듯이, 이런 mutex 의 사용은 만변 통치약이 아닙니다, 그리고 성능은 프로세서의 갯수와 읽기와 갱신을 가진 스레드의 업무량에 좌우 됩니다.
+- 타겟 시스템에서 추가적인 복잡성이 실제로 이득이 있는지 확신하기 위해선, 코드의 성능을 프로파일링 하는 것은 매우 중요합니다.
+- 동기화를 위하여 std::mutex 인스턴스를 사용하기 보단, boost::shard_mutex 인스턴스를 사용해보세요.
+- 갱신 작업은, std::lock__guard <bosst::shared_mutex> 와 std::unique_lock<boost::shared_mutex> 는 std::mutex 를 대신하여 locking 할 수 있습니다.
+	- 이는 std::mutex 와 같인 배타적인 접근을 보장합니다.
+	- 이 스레드들은 boost::shared_lock<bost::shared_mutex> 를 사용하여 공유 접근을 얻음으로서 갱신이 필요 없습니다.
+	- 이는 std::unique_lock 처럼 쓰이는데, 차이점은 boost::shared_mutex 에서는 멀티 스레드가 동시에 공유 lock 을 가질 수 있습니다.
+	- 공유 lock 의 유일한 제약조건은, 스레드가 배타적인 lock 을 획득하려고 하면 다른 모든 스레드가 lock 을 해제 하기 전까지 블록 당할 것 입니다. 
+	그리고 스레드가 배타 lock 을 가지고 
+	있다면, 다른 어느 스레드도 이 배타 lock 이 해제되기 전까진 공유 lock 이나 배타 lock 을 가질 수 없습니다.
 
-
-This new kind of mutex is typically called a reader-writer mutex, because it allows for two different kinds of usage: exclusive access by a single “writer” thread or shared, concurrent access by multiple “reader” threads.
-이러한 종류의 mutex 는 전형적으로 리더스-라이트 mutex 라고 부릅니다. 이는 두가지 종류의 사용법이 있는데 배타적으로 단 하나의 "wirter" 또는 공유 스레드만 접근 가능한 방법과, 동시적으로 읽기 가능한 "reader"  멀티 스레드 들 입니다.
-
-
-
-The new C++ Standard Library doesn’t provide such a mutex out of the box, although one was proposed to the Standards Committee. 
-새로운 C++ 표준 라이브러리는 표준 위원회에 제시되었음에도 불구하고, 이런 특별한 mutex 를 제공하지 않습니다.
-
-
-Because the proposal wasn’t accepted, the examples in this section use the implementation provided by the Boost library, which is based on the proposal. 
-이런 제안이 받아들여지지 않았기 때문에, 이번 섹션의 예제에서 Boost 라이브러리를 사용합니다. 이 Boost 라이브러리는 이런 제안에 기반됩니다.
-
-
-As you’ll see in chapter 8, the use of such a mutex isn’t a panacea, and the performance is dependent on the number of processors involved and the relative workloads of the reader and updater threads. 
-챕터 8 에서 다루게 되듯이, 이런 뮤텍스의 사용은 만변 통치약이 아닙니다, 그리고 성능은 프로세서의 갯수와 읽기와 갱신을 가진 스레드의 업무량에 좌우 됩니다.
-
-
-It’s therefore important to profile the performance of the code on the target system to ensure that there’s actually a benefit to the additional complexity.
-타겟 시스템에서 추가적인 복잡성이 실제로 이득이 있는지 확신하기 위해선, 코드의 성능을 프로파일링 하는 것은 매우 중요합니다.
-
-
-Rather than using an instance of std::mutex for the synchronization, you use an	instance of boost::shared_mutex .   
-동기화를 위하여 std::mutex 인스턴스를 사용하기 보단, boost::shard_mutex 인스턴스를 사용하세요.
-
-
-For the update operations, std::lock_guard <boost::shared_mutex> and std::unique_lock<boost::shared_mutex> can be used for the locking, in place of the corresponding std::mutex specializations.   
-갱신 작업을 위해서는, std::lock__guard <bosst::shared_mutex> 와 std::unique_lock<boost::shared_mutex> 는 std::mutex 를 대신하여 locking 할 수 있습니다.
-
-
-These ensure exclusive access, just as with std::mutex . 
-이는 std::mutex 와 같인 배타적인 접근을 보장합니다.
-
-
-Those threads that don’t need to update the data structure can instead use boost::shared_lock<boost::shared_mutex>	to obtain shared access. 
-이러한 스레드들은 boost::shared_lock<bost::shared_mutex> 를 사용하여 공유 접근을 얻음으로서 갱신이 필요 없습니다.
-
-
-This is used just the same as std::unique_lock , except that multiple threads may have a shared lock on the same boost::shared_mutex at the same time. 
-이는 std::unique_lock 처럼 쓰이는데, 차이점은 boost::shared_mutex 에서는 멀티 스레드가 동시에 공유 lock 을 가질 수 있습니다.
-
-
-The only constraint is that if any thread has a shared lock, a thread that tries to acquire an exclusive lock will block until all other threads have relinquished their locks, and likewise if any thread has an exclusive lock, no other thread may acquire a shared or exclusive lock until the first thread has relinquished its lock.
-공유 lock 의 유일한 제약조건은, 스레드가 배타적인 lock 을 획득하려고 하면 다른 모든 스레드가 lock 을 해제 하기 전까지 블록 당할 것 입니다. 그리고 스레드가 배타 lock 을 가지고 있다면, 다른 어느 스레드도 이 배타 lock 이 해제되기 전까진 공유 lock 이나 배타 lock 을 가질 수 없습니다.
-
-
-The following listing shows a simple DNS cache like the one just described, using a	std::map to hold the cached data, protected using a boost::shared_mutex .
-다음의 listing 은 위에서 묘사했던 간단한 DNS 캐시를 보여주며, std::map 을 이용하여 캐시 데이터를 보유하고, boost::shared_mutex 를 이용하여 보호합니다.
+- 다음의 listing 은 위에서 묘사했던 간단한 DNS 캐시를 보여주며, std::map 을 이용하여 캐시 데이터를 보유하고, boost::shared_mutex 를 이용하여 보호합니다.
 
 
 ####Listing 3.13 Protecting a data structure with a boost::shared_mutex
@@ -642,10 +580,12 @@ public:
 };
 ```
 
-listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용하여, 공유, (1) read-only 접근을 보호 합니다.
-그렇기 때문에 다른 멀티 스레드들도 문제 없이 find_entry() 를 동시적으로 호출 가능합니다.
-반면에, update_or_add_entry() 는 std::lock_guard<> 인스턴스를 사용하는데, 이는 테이블이 (2) 갱신되는 동안 배타적인 접근을 제공합니다;
-이는 다른 스레드가 update_or_add_entry() 를 호출하여 데이터를 갱신하는 것을 방지할뿐만 아니라, find_entry() 를 호출하는 다른 스레드 모두를 블록합니다.
+- listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용하여, 공유, (1) read-only 접근을 보호 합니다.
+그렇기 때문에 다른 멀티 스레드들도 문제 없이 find_entry() 를 동시적으로 호출 가능합니다.  
+- 반면에, update_or_add_entry() 는 std::lock_guard<> 인스턴스를 사용하는데, 
+	이는 테이블이 (2) 갱신되는 동안 배타적인 접근을 제공합니다;
+	- 이는 다른 스레드가 update_or_add_entry() 를 호출하여 데이터를 갱신하는 것을 방지할뿐만 아니라, 
+	find_entry() 를 호출하는 다른 스레드 모두를 블록합니다.
 
 
 ### 3.3.3 Recursive locking
@@ -698,7 +638,7 @@ You can then think carefully about the circumstances under which that new functi
 마지막으로, 대안 방법인 특정 상황에서 제공하는 데이터 보호 기능인 std::call_once() 와 boost::shared_mutex 와 같은 기능을 다뤘습니다.  
 하지만 한가지 아직 다루지 않은 이슈가 있는데, 이것은 다른 스레드 부터의 입력을 기다리는 경우 입니다.
 	
-- 스레드 안정적인 스택이 있습니다. 만약 스택이 비어있다면 예외상황을 일으킬 것이고, 
+- 스레드 안정적인 스택을 가정해봅시다. 만약 스택이 비어있다면 예외상황을 일으킬 것이고, 
 한 스레드는 다른 스레드가( 스레드 안정적인 스택의 다른 주요 사용자 ) 스택에 데이터를 넣기를 기다리고 있습니다, 
 이 경우 스레드는 데이터를 반복적으로 pop 하는 것을 시도하고, 만약 에러가 발생하면 재시도를 합니다.  
 이런 소비적인 작업은 어떠한 실제적인 작업은 진행하지 않고, 검사를 수행하는데에만 시간을 허비합니다.
