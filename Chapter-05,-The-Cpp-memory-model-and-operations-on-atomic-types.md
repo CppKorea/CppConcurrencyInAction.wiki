@@ -69,7 +69,6 @@ std::atomic<> 클래스 템플릿은 단지 특수화의 집합이 아닙니다.
 
 * Load 연산은 memory_order_relaxed, memory_order_comsume, memory_order_acquire, 혹은 memory_order_seq_cst 연산을 가질 수 있습니다.
 
-
 * Read-modify-write 연산은 memory_order_relaxed, memory_order_consume, memory_order_acquire, memory_order_release, memory_order_acq_rel, 혹은 memory_order_seq_cst 연산을 가질 수 있습니다.
 
 디폴트 ordering 은 memory_order_seq_cst 입니다.
@@ -94,8 +93,8 @@ clear() 와 test_and_set() 멤버 함수는 앞서 말씀드렸던 memory-orderi
 ```
 f.clear(std::memory_order_release);
 bool x = f.test_and_set();
-
 ```
+
 여기서, clear() 호출은 명시적으로 “이 플래그를 초기화할 때 release 의미론을 사용하라” 라고 요구하고 있습니다. test_and_set() 호출은 기본 momory-ordering을 사용하고 있죠.
 std::atomic_flag는 복사생성 될 수 없고, 배정(assign)될 수도 없습니다. 복사생성과 배정은 항상 두 개의 객체와 연관되어 있습니다. 두 객체에 대해서, 한 쪽에서 값을 read 하고, 다른 쪽에 write 하는 두 개의 연산을 수행해야 하죠. 두 개의 객체에 대한 두 개의 연산을 조합하는 것이 원자적일 수 없기 때문에, 이 복사생성자와 배정연산자는 허용되지 않습니다.
 
@@ -120,7 +119,6 @@ public:
         flag.clear(std::memory_order_release);
     }
 };
-
 ```
 
 이런 뮤텍스는 매우 기초적이지만, std::lock_guard<> 와 사용하기에 충분합니다. 이 뮤텍스의 성질 상 lock() 함수 내에서 바쁜대기(busy-wait)를 하기 때문에 그리 좋은 선택이라곤 할 수 없으나, 상호배제를 보장하긴 합니다.
@@ -133,8 +131,8 @@ std::atomic_flag는 매우 제한적입니다. 심지어 일반적인 bool 보�
 ```
 std::atomic<bool> b(true);
 b = false;
-
 ```
+
 여기서 주목할 점은 std::atomic<bool>의 배정 연산자가 비원자적 bool의 그것과 조금 다르다는 것입니다. 일반적인 배정 연산자는 참조를 리턴하는데, std::atomic<bool>은 값을 리턴합니다. 이것은 원자적 타입의 또다른 일반적인 패턴입니다. 
 
 atomic<bool> 의 쓰기 연산은 std::atomic_flag의 clear()와는 달리 true 든 false 든 관계없이 store() 멤버 함수를 호출하는 것으로 이루어집니다. memory-order 의미론은 여전히 명시될 수 있지만요. 비슷하게, test_and_set() 은 더 일반적인 exchange() 멤버 함수로 대체됩니다. 이 함수를 통해, 객체의 값을 당신이 원하는 값으로 교체할 수 있으며, 원자적으로 원래의 값을 반환합니다.
@@ -173,13 +171,11 @@ while(!b.compare_exchange_weak(expected,true) && !expected);
 ```
 std::atomic<bool> b;
 bool expected;
-
-
 b.compare_exchange_weak(expected,true,
-	memory_order_acq_rel,memory_order_acquire);
-	 b.compare_exchange_weak(expected,true,memory_order_acq_rel);
-
+    memory_order_acq_rel,memory_order_acquire);
+b.compare_exchange_weak(expected,true,memory_order_acq_rel);
 ```
+
 어떤 memory-ordering의 선택에 대한 논의는 5.3에서 다루겠습니다. 
 
 atomic_flag와 std::atomic<bool>의 또다른 차이점 하나는 std::atomic<bool>은 lock-free가 아닐 수도 있다는 점입니다. 연산들의 원자성을 보장하기 위해 std::atomic<bool>의 내부 구현은 뮤텍스를 필요로 할 수도 있기 때문입니다. std::atomic<boo>이 진짜로 내부적으로 뮤텍스를 사용하는지, 아니면 lock-free인지 확인하려면, is_lock_free() 멤버 함수를 사용하면 됩니다. 이 멤버 함수 역시 atomic_flag을 제외한 모든 원자적 타입들의 공통 특징입니다.
@@ -201,7 +197,6 @@ class Foo{};
  x=(p-=1);
  assert(x==&some_array[1]);
  assert(p.load()==&some_array[1]);
-
 ```
 또한 fetch_xxx() 멤버 함수는 매개 변수를 통해 memory-ordering 의미론을 허용합니다. 
 p.fetch_add(3, std::memory_order_release);
