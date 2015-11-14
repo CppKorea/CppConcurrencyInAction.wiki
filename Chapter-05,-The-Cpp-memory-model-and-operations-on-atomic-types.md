@@ -1,5 +1,3 @@
-#Chapter 05, The C++ memory model and operations on atomic types
-
 (초반 서문 생략) 이번 장에서는, 메모리 모델의 기초 지식들을 알아보고, atomic 타입들과 Operation들, 그리고 최종적으로는 이것들을 통해 가능한 여러가지 동기화에 대해서 알아보겠습니다. 이것은 매우 복잡합니다. 당신이 이 책의 챕터 7에 나오는 Lock-Free 컨테이너 설계 같은 걸 계획하고 있지 않은 이상, 이러한 세부 내용이 필요하지는 않습니다. 자 그럼 기초 지식부터 시작해 볼까요?
 
 ## 5.1 Memory model basics
