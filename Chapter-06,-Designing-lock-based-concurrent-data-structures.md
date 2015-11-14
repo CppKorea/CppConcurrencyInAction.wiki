@@ -131,3 +131,107 @@
 3장의 스택구현을 보면서 시작하자. 이것은 주위의 간단한 데이터 구조들 중 하나이고, 오직 단일 뮤텍스를 사용한다. 정말 쓰레드 세이프 할까? 어떻게하면 진정한 동시성 달성의 관점에서 fare할 수 있을까?
 
 > Let’s start by looking at the stack implementation from chapter 3; it’s one of the simplest data structures around, and it uses only a single mutex. Is it really thread- safe? How does it fare from the point of view of achieving true concurrency?
+
+
+
+## 6.2.1 자물쇠(lock)을 사용한 쓰레드 세이프한 스택(Stack)
+> A thread-safe stack using locks
+
+
+3장의 쓰레드 세이프 스택을 재현하였다. 항목을 스택에 넣고 뺄수 있는 `std::stack`와 유사한 쓰레드 세이프한 데이터 구조를 작성한것입니다.
+
+> The thread-safe stack from chapter 3 is reproduced in the following listing. The intent is to write a thread-safe data structure akin to std::stack<>, which supports pushing data items onto the stack and popping them off again.
+
+```c++
+#include <exception>
+
+struct empty_stack: std::exception {
+    const char *what() const throw();
+};
+
+template<typename T>
+class threadsafe_stack {
+private:
+    std::stack <T> data;
+    mutable std::mutex m;
+public:
+    threadsafe_stack() { }
+    threadsafe_stack(const threadsafe_stack &other)
+    {
+        std::lock_guard <std::mutex> lock(other.m);
+        data = other.data;
+    }
+    threadsafe_stack &operator=(const threadsafe_stack &) = delete;
+    void push(T new_value)
+    {
+        std::lock_guard <std::mutex> lock(m);
+        data.push(std::move(new_value));							<= A
+    }
+    std::shared_ptr <T> pop()
+    {
+        ￼￼std::lock_guard <std::mutex> lock(m);
+        if (data.empty()) throw empty_stack();						<= B
+        std::shared_ptr < T > const res(
+        ￼￼   std::make_shared<T>(std::move(data.top())));		      <= C
+        data.pop();													<= D
+        ￼￼￼return res;
+    }
+    void pop(T &value) 
+    {
+        std::lock_guard <std::mutex> lock(m);
+        if (data.empty()) throw empty_stack();
+        value = std::move(data.top());								<= E
+        data.pop();													<= F
+    }
+    bool empty() const
+    {
+        std::lock_guard <std::mutex> lock(m);
+        return data.empty();
+    }
+};
+```
+
+각각의 가이드라인을 차례대로 보고, 어떻게 적용했는지 확인하자.
+
+> Let’s look at each of the guidelines in turn, and see how they apply here.
+
+
+먼저, 알 수 있듯이, 기본적인 쓰레드 세이프티는 뮤텍스를 가진 자물쇠를 가진 각각의 멤버함수를 보호함으로써 얻을 수 있다. 오직 한 쓰레드가 데이터에 언제든지 접근하는것을 보장해서, 각각의 멤버 함수가 invariants을 유지하는것이다. 어떠한 쓰레드도 부셔진 invariant을 볼 수 없다.
+
+> First, as you can see, the basic thread safety is provided by protecting each member function with a lock on the mutex, m. This ensures that only one thread is actually accessing the data at any one time, so provided each member function maintains the invariants, no thread can see a broken invariant.
+
+
+두번째로, `empty()`랑 `pop()` 함수들은 경쟁상태(race condition)을 유발한 가능성이 있지만, 코드가 명시적으로 `pop()`이 잠겨있는동안 스택이 비어 있는지 확인하기 때문에, 이 경쟁상태(race condition)은 문제가 되지 않는다. `pop()`호출로 직접 꺼낸(poped) 데이터를 반환함으로써, `std::stack<>`같이 `top()`과 `pop()`에 존재하는 잠재적인 경쟁상태(race condition)을 피할 수 있다.
+
+> Second, there’s a potential for a race condition between empty() and either of the pop() functions, but because the code explicitly checks for the contained stack being empty while holding the lock in pop(), this race condition isn’t problematic. By returning the popped data item directly as part of the call to pop(), you avoid a potential race condition that would be present with separate top() and pop() member functions such as those in std::stack<>.
+
+
+다음으로, 몇몇 잠재적인 Exception의 원인이 있다. (뮤텍스 또는 시스템 리소스 부족 문제가 있음을 나타내기 때문에)매우 드물지만, 각 멤버 함수의 첫번째 연산에서, 뮤텍스를 잠그면 exception을 던질것이다. 어떠한 데이터도 수정되지 않기 때문에 안전하다. 뮤텍스를 잠금 해제(unlocking)하면 뮤텍스는 무조건 안전하고, `std::lock_guard<>`의 사용은 뮤텍스가 잠긴채로 남겨지지 않도록 보장한다.
+
+> Next, there are a few potential sources of exceptions. Locking a mutex may throw an exception, but not only is this likely to be exceedingly rare (because it indicates a problem with the mutex or a lack of system resources), it’s also the first operation in each member function. Because no data has been modified, this is safe. Unlocking a mutex can’t fail, so that’s always safe, and the use of std::lock_guard<> ensures that the mutex is never left locked.
+
+
+**A**의 `data.push()`호출은 데이터 값을 복사/이동 작업이 예외를 던지거나 데이터 구조를 확장하기에 충분한 메모리가 할당되지 않았을때 예외를 던질것이다. 어느 쪽이든 `std::stack<>`은 안전하고 문제가 발생하지 않도록 보장한다.
+
+> The call to data.push() **A** may throw an exception if either copying/moving the data value throws an exception or not enough memory can be allocated to extend the underlying data structure. Either way, std::stack<> guarantees it will be safe, so that’s not a problem either.
+
+
+**B**에서 처음 `pop()`을 오버로드할때, 코드는 스스로 `empty_stack exception`을 던지지만, 수정된건 없고 안전하다. **C**에서 res 생성은 다음 이유들로 인해 exception을 던진다. : `std::make_shared` 호출은 새로운 객체의 메모리를 할당할수 없고, 내부 데이터가 레퍼런스 카운팅(reference counting)을 필요로 하기 때문에 예외를 던지거나 반환될 데이터의 복자 생성자 또는 이동 생성자가 새로 할당된 메모리에 복사/이동할때 예외를 던지기 때문이다. 이 2경우 모두, C++ 런타임과 표준 라이브러리(Standard Library)는 메모리 누수 또는 새 객체가 파괴되지 않도록 보장한다. 아래의 스택을 아직 수정하지 않았기 때문에 안전하다. **D**에서의 `data.pop()` 호출은 결과 봔환으로 예외를 던지지 않도록 보장하고, 오버로딩한 `pop()`이 Exception-Safe하도록 한다.
+
+> In the first overload of pop(), the code itself might throw an empty_stack exception **B**, but nothing has been modified, so that’s safe. The creation of res **C** might throw an exception though for a couple of reasons: the call to std::make_shared might throw because it can’t allocate memory for the new object and the internal data required for reference counting, or the copy constructor or move constructor of the data item to be returned might throw when copying/moving into the freshly allocated memory. In both cases, the C++ runtime and Standard Library ensure that there are no memory leaks and the new object (if any) is correctly destroyed. Because you still haven’t modified the underlying stack, you’re still OK. The call to data.pop() **D** is guaranteed not to throw, as is the return of the result, so this overload of pop() is exception-safe.
+
+
+`pop()`의 두번째 오버로딩도 비슷하다. 이번 exception은 새로운 객체의 생성과 `std::shared_ptr** 인스턴스보다는 **E**의 복사 할당 또는 이동 할당 연산자에서 던지는 것이다. 다시말해, 데이터 구조를 **F**에서 예외를 던지지 않도록 보장하는 `data.pop()`을 호출하기 전까지 변경하면 안된다. 그러면 이 오버로딩도 Exception-safe 할 것이다.
+
+> The second overload of pop() is similar, except this time it’s the copy assignment or move assignment operator that can throw **E** rather than the construction of a new object and a std::shared_ptr instance. Again, you don’t actually modify the data structure until the call to data.pop() **F**, which is still guaranteed not to throw, so this overload is exception-safe too.
+
+
+마침내, `empty()`는 어떤 데이터도 수정하지 않고, Exception-Safe하다.
+
+> Finally, empty() doesn’t modify any data, so that’s exception-safe.
+
+> There are a couple of opportunities for deadlock here, because you call user code while holding a lock: the copy constructor or move constructor **A**, **C** and copy assignment or move assignment operator **E** on the contained data items, as well as potentially a user-defined operator new. If these functions either call member func- tions on the stack that the item is being inserted into or removed from or require a lock of any kind and another lock was held when the stack member function was invoked, there’s the possibility of deadlock. However, it’s sensible to require that users of the stack be responsible for ensuring this; you can’t reasonably expect to add an item onto a stack or remove it from a stack without copying it or allocating memory for it.
+
+> Because all the member functions use a std::lock_guard<> to protect the data, it’s safe for any number of threads to call the stack member functions. The only member functions that aren’t safe are the constructors and destructors, but this isn’t a particular problem; the object can be constructed only once and destroyed only once. Calling member functions on an incompletely constructed object or a partially destructed object is never a good idea whether done concurrently or not. As a conse- quence, the user must ensure that other threads aren’t able to access the stack until it’s fully constructed and must ensure that all threads have ceased accessing the stack before it’s destroyed.
+
+> Although it’s safe for multiple threads to call the member functions concurrently, because of the use of locks, only one thread is ever actually doing any work in the stack data structure at a time. This serialization of threads can potentially limit the performance of an application where there’s significant contention on the stack: while a thread is waiting for the lock, it isn’t doing any useful work. Also, the stack doesn’t provide any means for waiting for an item to be added, so if a thread needs to wait, it must periodically call empty() or just call pop() and catch the empty_stack excep- tions. This makes this stack implementation a poor choice if such a scenario is required, because a waiting thread must either consume precious resources checking for data or the user must write external wait and notification code (for example, using condition variables), which might render the internal locking unnecessary and there- fore wasteful. The queue from chapter 4 shows a way of incorporating such waiting into the data structure itself using a condition variable inside the data structure, so let’s look at that next.
