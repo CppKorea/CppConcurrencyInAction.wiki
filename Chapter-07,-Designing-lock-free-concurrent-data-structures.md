@@ -199,7 +199,93 @@ and the 7 lines of the basic lock-free stack without memory management in listin
 lock free 큐를 작성하는 것으로 이동하여, 비슷한 패턴을 볼수 있다. lock free 코드에서 복잡한 많은 것들은 메모리 관리하는 것부터 온다.  
 
 ## Writing a thread-safe queue without locks
-test...
+ 큐에서의 push()와 pop() 연산은 자료구조의 다른부분을 접근하기 때문에 큐는 스택과는 약간 다른 방법으로 구현한다. 따라서 동기화해야하는 부분이 다르다. You need to ensure that changes made to one end are correctly visible to accesses at the other. 그러나 listing 6.6 에서 큐의 try_pop()의 구조는 listing 7.2 에서 lock free 스택의 pop() 과 크게 다르지 않다. 그렇기 때문에 lock free 코드는 다르지 않다는것을 충분히 알수 있다. 어떻게 하는지 한번 보자. 
+ listing 6.6 에서 기반으로 한다면 2 노드 포인터가 필요 하다. 하나는 list 의 앞 부분이고 다른 하나는 끝 부분이다. 여러 쓰레드에서 이것들을 접근할것이고 mutex 를 사용하지 않기 위해서는 이것들은 atomic 이어야 합니다. 작은 변경 부터 시작해보자, see where it gets you. 아래에 있는 listing 에서 결과를 확인한다.
+
+Listing 7.13 A single-producer, single-consumer lock-free queue
+```c++
+template<typename T>class lock_free_queue
+{
+private:
+    struct node
+    {
+        std::shared_ptr<T> data;
+        node*              next;
+
+        node() : next(nullptr)
+        {
+
+        }
+    };
+
+    std::atomic<node*> head;
+    std::atomic<node*> tail;
+
+    node* pop_head()
+    {
+        node* const old_head=head.load();
+
+        if( old_head == tail.load() )      //  <- <1>
+        {
+            return nullptr;
+        }
+
+        head.store( old_head->next );
+
+        return old_head;
+    }
+
+public:
+    lock_free_queue(): head(new node),
+                       tail(head.load())
+    {}
+
+    lock_free_queue( const lock_free_queue& other ) = delete;
+    lock_free_queue& operator=( const lock_free_queue& other ) = delete;
+
+    ~lock_free_queue()
+    {
+        while( node* const old_head = head.load() )
+        {
+            head.store( old_head->next );
+            delete old_head;
+        }
+    }
+
+    std::shared_ptr<T> pop()
+    {
+        node* old_head = pop_head();
+
+        if( !old_head )
+        {
+            return std::shared_ptr<T>();
+        }
+
+        std::shared_ptr<T> const res( old_head->data ); // <- <2>
+
+        delete old_head;
+
+        return res;
+    }
+
+    void push( T new_value )
+    {
+        std::shared_ptr<T> new_data( std::make_shared<T>( new_value ) );
+        node*              p = new node;                 // <- <3>                 
+        node* const        old_tail = tail.load()        // <- <4>
+
+        old_tail->data.swap( new_data );                 // <- <5>
+        old_tail->next = p;                              // <- <6>
+        tail.store( p );                                 // <- <7>
+    }
+};
+```
+
+ 언뜻보면 이것은 나쁘지 않다. 그리고 한번에 한 쓰레드가 push()을 호출하거나 오로지 한 쓰레드가 pop() 을 호출한다면 완벽하다. 이 케이스에서 중요한것은 전체 데이터를 보호하기 위한 push() 와 pop() 사이의 happens-before relationship 이다. tail에 저장연산<7>은 tail로 부터 읽는연산<1> 과 동기화 되어야 한다. 선행 노드의 데이터 포인터를 저장하는 연산<5>은 tail 에 저장하는 연산 전에 있어야 한다; 그리고 tail 로 부터 읽는 연산은 데이터 포인터로부터 읽는 연산<2>전에 위치해야 한다.  그래서 데이터를 읽기 전에 데이터를 저장이 이루어지고 모든것이 괜찮다. 그러므로 이것은 완벽하게 서비스 할수 있는 하나의 생산자, 하나의 소비자(SPSC) 큐이다.
+ 여러 쓰레드가 동시에 push()를 호출하거나 pop() 을 호출하면 문제가 발생한다. 먼저 push()을 보자. 만약 push()를 동시에 호출하는 2개의 쓰레드가 있다고 가정해 보자, 둘다 새로운 dummy 노드로 새로운 노드를 할당 받고, tail 로 부터 같은 값을 읽는다<4>. 그리고 결론적으로 데이터와 next 포인터를 설정할때<5><6> 같은 노드의 데이터 멤버를 둘다 갱신한다. 이것이 data race(데이터 경합?) 이다.
+ pop_head()에도 비슷한 문제가 있다. 동시에 2개의 쓰레드가 호출하면 head 의 같은 값을 둘다 읽고 둘다 같은 next 포인터에 옜날 값을 덮어쓴다. 두 쓰레드다 망할 지름길인 같은 노드 를 찾았다고 생각한다. 하나의 쓰레드에서 아이템을 얻기 위하여 pop() 연산을 확실히 하는것 뿐만 아니라 다른 쓰레드도 head 을 읽어 노드의 next 멤버에 안전하게 접근하도록 하여야 한다. 이것은 정확하게 lock free 스택의 pop() 에서 보았던 문제이다. 그래서 그 해결책중 하나를 여기에 사용할 수 있다.
+ pop() 연산도 해결된 문제라면 push() 연산은 어떻게 하는가? push() 연산과 pop() 연산 사이에 필요한 happens-before relationship 얻기 위한 문제가 여기에 있다. tail 를 갱신하기전에 dummy 노드에 데이터 아이템을 설정할 필요가 있다. 그러나 push()을 동시에 호출하는것은 같은 tail 포인터를 읽기 때문에 같은 데이터를 경쟁하는것을 의미한다.  
+
 # Guidelines for writing lock-free data structures
 ## Guidelines: use std::memory_order_seq_cst for prototyping
 ## Guidelines: use a lock-free memory reclamation scheme
