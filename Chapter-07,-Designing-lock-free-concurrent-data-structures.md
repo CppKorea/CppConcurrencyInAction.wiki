@@ -286,6 +286,260 @@ public:
  pop_head()에도 비슷한 문제가 있다. 동시에 2개의 쓰레드가 호출하면 head 의 같은 값을 둘다 읽고 둘다 같은 next 포인터에 옜날 값을 덮어쓴다. 두 쓰레드다 망할 지름길인 같은 노드 를 찾았다고 생각한다. 하나의 쓰레드에서 아이템을 얻기 위하여 pop() 연산을 확실히 하는것 뿐만 아니라 다른 쓰레드도 head 을 읽어 노드의 next 멤버에 안전하게 접근하도록 하여야 한다. 이것은 정확하게 lock free 스택의 pop() 에서 보았던 문제이다. 그래서 그 해결책중 하나를 여기에 사용할 수 있다.
  pop() 연산도 해결된 문제라면 push() 연산은 어떻게 하는가? push() 연산과 pop() 연산 사이에 필요한 happens-before relationship 얻기 위한 문제가 여기에 있다. tail 를 갱신하기전에 dummy 노드에 데이터 아이템을 설정할 필요가 있다. 그러나 push()을 동시에 호출하는것은 같은 tail 포인터를 읽기 때문에 같은 데이터를 경쟁하는것을 의미한다.  
 
+
+### Handling multiple threads in push()
+ 실제 노드 사이에 dummy 노드를 추가 하는 방법이 있다. 갱신이 필요한 현 tail 노드의 한 부분은 next 포인터이다. 그러므로 이것은 atomic 으로 되어야 한다.(This way, the only part of the current tail node that needs updating is the next pointer, which could therefore be made atomic.) 쓰레드는 nullptr 에서 그 새로운 노드로의 next 포인터의 변경을 성공적으로 관리하려면 포인터를 성공적으로 추가한다. 그렇지 않으면 반복문을 다시 시작하고 tail 를 다시 읽어야 한다. null 데이터 포인터를 가지는 노드를 취소하고 다시 반복문을 수행하기 위하여 pop() 연산에 조그마한 변화가 필요하다. 매번 pop() 호출은 2 노드를 제거 해야 하고 큰 메모리 할당이 2개가 되는 단덤이 있다.
+ 다른 방법으로는 데이터 포인터를 atomic으로 생성하고 compare/exchange(CAS) 호출을 사용하여 값을 설정 한다. 호출이 성공하면 이것은 tail 노드이고 새로운 노드를 next 포인터에 안전하기 설정하고 tail을 갱신할수 있다.  compare/exchange 가 실패 하면 다른 쓰레드가 data 를 정장 하였기 때문에 반복문을 다시 수행하고 tail 을 다시 읽고 다시 처음 부터 수행한다. std::shared_ptr<> 의 atomic 연산이 lock free 면 you’re home free. 만약 아니면 대안이 필요 하다. std::unique_ptr<>(결국 객체에 대한 참조) 을 반환하는 pop() 연산과 큐에 일반 포인터로 데이터를 저장하는 하나의 가능성이 있다. std::atomic<T*> 으로 저장 가능하게 하고 필요한 compare_exchange_strong() 호출을 지원한다. 다중 쓰레드에서 pop()과 push()을 처리하기 위하여 listing 7.11 에서 참조 카운팅 방식을 사용한 방법은 다음과 같다.
+
+listing 7.14 A (broken) First attempt at revising push()
+```c++
+void push( T new_value )
+{
+    std::unique_ptr<T>   new_data( new T( new_value ) );
+    counted_node_ptr     new_next;
+    
+    new_next.ptr = new node;
+    new_next.external_count = 1;
+
+    for(;;)
+    {
+        node* const  old_tail = tail.load();                // <- <1>
+        T*           old_data = nullptr;
+
+        if( old_tail->data.compare_exchange_strong(
+                           old_data,
+                           new_data.get() ) )                // <- <2>
+        {
+            old_tail->next = new_next;
+            tail.store( new_next.ptr );                      // <- <3>
+            new_data.release();
+            break;
+        }
+    }
+}
+```
+
+참조 카운팅 방식은 이런 특별한 경합을 피할수 있다. 그러나 push()에서만 경합이 있는 것이 아니다. listing 7.14 에서 push() 의 수정된 버젼을 보면 atomic 포인터를 읽고<1> 그 포인터에 참조된 위치의 값을 읽는<2> 스택에서 보았던 패턴을 볼수 있다. 그 동안에 다른 쓰레드는 그 포인터를 갱신이 가능하고 결국 (pop() 에서) 해제된 노드을 연결한다. 포인터에 참조된 위치의 값을 읽기 전에 그 노드가 할당해제 된다면 그것은 정의되지 않은 행동(undefined behavior) 이다. 이런 head 에서 한 작업 처럼 tail 에 외부 카운트(external count)를 추가하는것은 매력적이다. 그러나 각 노드는 이미 큐의 이전 노드의 next 포인터에 대한 외부 카운트(external count)를 가지고 있다. 같은 노드를 위해 2개의 외부 카운트(external count)를 사용하는것은 너무 일찍 노드가 삭제 되는것을 피하기 위한 참조 카운트의 변경이 필요로 하다. (해당 하는 외부 카운트(external count) 를 내부 카운트(internal count) 에 더하는것과 마찬가지로) 각 외부 카운트(external count)가 없어질때 노드 구조체 안의 외부 카운트(external count) 의 수를 세고 이 숫자를 감소시켜 이것을 해결할수 있다. 내부 카운트(internal count)가 0이면 외부 카운트(external count)는 없다. 그렇기 때문에 노드를 안전하게 삭제 할수 있다. 이것은 Joe Seigh’s Atomic Ptr Plus Project.5 를 통하여 처음으로 본 기술이다. 다음 listing 은 이 방법으로 push() 를 변경 하였다. 
+
+Listing 7.15  Implementing push() for a lock-free queue with a reference-counted tail
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    struct node;
+    struct counted_node_ptr
+    {
+        int       external_count;
+        node*     ptr;
+    };
+    std::atomic<counted_node_ptr>     head;
+    std::atomic<counted_node_ptr>     tail;                                    // <- <1>
+    struct node_counter
+    {
+        unsigned internal_count:30;
+        unsigned external_counters:2;                                          // <- <2>
+    };
+    struct node
+    {
+        std::atomic<T*>               data;
+        std::atomic<node_counter>     count;                                   // <- <3>
+        counted_node_ptr next;
+        node()
+        {
+            node_counter   new_count;
+            
+            new_count.internal_count = 0;
+            new_count.external_counters = 2;                                   // <- <4>
+            count.store( new_count );
+            next.ptr = nullptr;
+            next.external_count = 0;
+        }
+    };
+public:
+    void push( T new_value )
+    {
+        std::unique_ptr<T>    new_data( new T(new_value) );                    // <- <5>
+        counted_node_ptr      new_next;
+        
+        new_next.ptr = new node;
+        new_next.external_count = 1;
+        counted_node_ptr old_tail = tail.load();
+        
+        for(;;)
+        {
+            increase_external_count( tail,old_tail );
+            
+            T*     old_data = nullptr;
+            
+            if( old_tail.ptr->data.compare_exchange_strong(                    // <- <6>
+                                            old_data,
+                                            new_data.get() ) )
+            {
+                old_tail.ptr->next = new_next;
+                old_tail=tail.exchange( new_next );
+                free_external_counter( old_tail );           // <- <7>
+                new_data.release();
+                break;
+            }
+            old_tail.ptr->release_ref();
+        }
+    }
+};
+```
+
+listing 7.15 에서 tail 은 atomic<counted_node_ptr> 이고 head 도 마찬가지이다<1>. 노드 구조체는 이전 값으로 부터 내부 카운트(internal count)를 대신하는 count 멤버를 가지고 있다<3>. 이 카운트는 내부 카운트(internal count)와 외부 카운트(external count)를 포함하는 구조 이다<2>. 최대 2개의 카운터가 존재 하기 때문에 외부 카운트(external count)는 단지 2비트만이 필요하다. 내부 카운트(internal count)를 30비트 값으로 지정하여 비트 필드를 사용하면 총 카운터의 크기는 32비트 이다. 이것은 32비트와 64비트 머신의 머신 word 안에 모든 구조를 맞추어서 충분한 범위의 큰 내부 카운트(internal count) 값을 줄수있다. 간단하게 본것처럼 경쟁 상태(race condition)를 피하기 위하여 이 카운트들의 갱신이 한번(single entity)에 이루워 지는것은 중요하다. 머신 word 안에 구조체를 유지시키면 (Keeping the structure within a machine word makes it more likely that the atomic operations can be lock-free on many platforms.)
+ 큐에 새로운 노드를 실제로 추가 할때  tail 과 이전 노드의 next 포인터로 부터 참조가 시작 되기 때문에 내부 카운트(internal count)를 0으로 외부 카운트(external count)를 0 으로  노드느 초기화한다<4>. listing 7.14 와 push() 는 비슷하다. 노드의 데이터 멤버인 compare_exchange_strong() 을 호출<6>하기 위하여 tail 로 부터 읽은 포인트에 참조된 위치의 값을 읽기 전에 카운트를 증가시키는 새로운 increase_external_count() 함수를 호출<5>하고 그후에 old tail 값의 free_external_ount() 을 호출<7> 한다.
+ push() 에서 처리 방식을 토대로 pop()도 살펴보자. listing 7.11 에서 pop() 구현물에서 참조 카운트 방식과 listing 7.13 에서 queue-pop 로직을 섞여져 이다.
+
+listing 7.16 Popping a node from a lock-free queue with a reference-counted tail
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    struct node
+    {
+        void release_ref();
+    };
+    
+public:
+    std::unique_ptr<T> pop()
+    {
+        counted_node_ptr old_head = head.load(std::memory_order_relaxed);      // <- <1>
+        
+        for(;;)
+        {
+            increase_external_count( head,old_head );                          // <- <2>
+            node* const ptr = old_head.ptr;
+            
+            if( ptr == tail.load().ptr )
+            {
+                ptr->release_ref();                                            // <- <3>
+                return std::unique_ptr<T>();
+            }
+            
+            if( head.compare_exchange_strong( old_head,
+                                              ptr->next ) )                    // <- <4>
+            {
+                T* const res = ptr->data.exchange( nullptr );
+                free_external_counter( old_head );                             // <- <5>
+                return std::unique_ptr<T>( res );
+            }
+            
+            ptr->release_ref();                                                // <- <6>
+        }
+    }
+};
+```
+
+for 반복문에 들어가기전과 외부 카운트(external count)를 증가<2> 시키기 전에 old head 값을 읽어서<1> pop 할 준비가 되었다. tail 노드와 head 노드가 같다면 큐에 데이터가 없기 때문에 reference 를 release<3> 시키고 null 포인터를 반환할수 있다. 데이터가 있으면 compare_exchange_strong()을 호출<4>하여 데이터를 얻는 작업을 수행한다. listing 7.11 의 스택에서 처럼 외부카운트(external count) 와 포인터의 비교를 한번에 수행해야 한다. 둘중 하나라도 변화 하였으면 reference 를 release<6> 후에 for 반복문을 다시 수행한다. 변경에 성공하였으면 노드의 데이터를 획득하였다. 그렇기 때문에 pop할 노드의 외부 카운터(external counter)를 release<5> 후 호출한 함수에 노드를 반환한다. 외부 참조 카운트(external reference count)가 해제 되었고 내부 카운트(internal count) 가 0으로 되었으면 노드는 삭제가 가능하다. 이 모든것을 처리하는 참조 카운팅 함수는 listing 7.17, 7.18, 7.19 에서 확인할수 있다.
+
+Listing 7.17 Releasing a node reference in a lock-free queue
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    struct node
+    {
+        void release_ref()
+        {
+            node_counter  old_counter = count.load(std::memory_order_relaxed);
+            node_counter  new_counter;
+
+            do
+            {
+                new_counter = old_counter;
+                --new_counter.internal_count;                                  // <- <1>
+            }
+            while( !count.compare_exchange_strong(                             // <- <2>
+                                  old_counter,
+                                  new_counter,
+                                  std::memory_order_acquire,
+                                  std::memory_order_relaxed ) );
+
+            if( !new_counter.internal_count &&
+                !new_counter.external_counters )
+            {
+                delete this;                                                   // <- <3>
+            }
+        }
+    };
+};
+```
+
+node::release_ref() 의 구현물은 listing 7.11 의 lock_free_stack::pop() 의 구현물의 동일한 코드에서 약간의 변경이 있다. 
+
+listing 7.11의 코드는 하나의 외부 카운트(external count)만 처리만 하면 되었다 그렇기 때문에 간단한 fetch_sub 를 사용하였다. 내부 카운트(internal count)필드를 변경하더라도 모든 카운트 구조체를 한번에(atomically) 변경하여야 한다<1>. 그러므로 compare_exchange 반복구문<2>이 필요 하다. 내부카운트(internal count)을 줄일때  내부(internal)와 외부(external) 카운트(count)가 0이면 이것은 마지막 참조이다. 그렇기 때문에 노드를 삭제<3> 할수 있다.
+
+List 7.18 Obtaining a new reference to a node in a lock-free queue
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    static void increase_external_count( 
+        std::atomic<counted_node_ptr>&    counter,
+        counted_node_ptr&                 old_counter )
+    {
+        counted_node_ptr new_counter;
+        
+        do
+        {
+            new_counter = old_counter;
+            ++new_counter.external_count;
+        } while( !counter.compare_exchange_strong(
+                                  old_counter,
+                                  new_counter,
+                                  std::memory_order_acquire,
+                                  std::memory_order_relaxed ) );
+
+        old_counter.external_count = new_counter.external_count;
+    }
+};
+```
+
+listing 7.18 은 반대 쪽이다. 이번에는 reference 을 release 하지 않고 새로운 것을 얻고 외부 카운트(external count) 를 증가시킨다. 첫번째 파라미터로 갱신할 외부 카운터(external counter) 를 취하는 정적 멤버 함수안에서 이루지는 것을 제외하면 increase_external_count()는 listing 7.12의 increase_head_count() 함수와 비슷하다. 
+
+Listing 7.19 Freeing an external counter to a node in a lock-free queue
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    static void free_external_counter( counted_node_ptr &old_node_ptr )
+    {
+        node*          const ptr = old_node_ptr.ptr;
+        int            const count_increase = old_node_ptr.external_count-2;
+        node_counter   old_counter = ptr->count.load( std::memory_order_relaxed );
+        node_counter   new_counter;
+        
+        do
+        {
+            new_counter = old_counter;
+            --new_counter.external_counters;                                   // <- <1>
+            new_counter.internal_count += count_increase;                        // <- <2>
+        } while( !ptr->count.compare_exchange_strong(                             // <- <3>
+                                     old_counter,
+                                     new_counter,
+                                     std::memory_order_acquire,
+                                     std::memory_order_relaxed ) );
+
+        if( !new_counter.internal_count &&
+            !new_counter.external_counters )
+        {
+            delete ptr;                                                        // <- <4>
+        }            
+    }
+};
+```
+
+increase_external_count() 를 카운터 부분은 free_external_count()이다. listing 7.11 의 lock_free_stack::pop()의 코드와 비슷하다. 그러나 외부 카운터(external_counters) 수를 처리하는 부분을 수정하여야 한다. 하나의 compare_exchange_strong()을 사용하여 모든 카운트 구조체의 2개의 카운트를 갱신한다<2>. 내부 카운트 값은 0이면 아무도 노드를 참조 하지 않는다. 그렇기 때문에 노드를 안전하게 삭제 할수 있다<4>. 경쟁 상태를 피하기 위하여 하나의 작업으로 완료 되어야 한다.(그러므로 compare/exchange 반복구문이 필요하다.) 만약 개별적으로 갱신되면 정의되지 않은 행동(undefined behavior)로써 두 쓰레다가 마지막 노드라고 생각하고 둘다 노드를 삭제 할수 있다.
+ 지금 이 작업이 race free 라도 성능상 문제는 아직 가지고 있다. 한 쓰레드가 old_tail.ptr->data 의 compare_exchange_strong() 을 성공적으로 완료하여 
+push() 연산을 시작 하였을때 다른 쓰레드는 push() 연산을 수행할수 없다. 시도하는 어떤 쓰레드는 nullptr 대신에 새로운 값을 볼것이다. 이것은 compare_exchange_strong() 를 실패하고 쓰레드 반복을 다시 수행하게 한다. 이것은 어떤것도 얻는것이 없이 CPU cycle을 소모하는 busy-wait이다. 결론적으로 이것은 lock 이다. 첫  push()는 완료되기 전까지 다른 쓰레드들은 block 된다. 그래서 이 코드는 더이상 lock free 가 아니다. 뿐만 아니라 운영체제는 뮤텍스로 락을 잡은 쓰레드가 block 되어 있으면 우선순위를 줄수 있다. 그러나 이 경우 에는 그렇게 되지 않는다. 그저 block 된 쓰레드는 첫 쓰레드가 완료되기 전까지 그저 CPU cycle만 소모하고 있다. This calls for the next trick from the lock-free bag of tricks:
+the waiting thread can help the thread that’s doing the push() 
+
 # Guidelines for writing lock-free data structures
 ## Guidelines: use std::memory_order_seq_cst for prototyping
 ## Guidelines: use a lock-free memory reclamation scheme
