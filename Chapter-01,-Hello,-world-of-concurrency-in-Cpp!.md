@@ -34,7 +34,7 @@
 
 ### 1.2.2 성능 향상
 
->> "The free lunch is over." - Herb Sutter
+> "The free lunch is over." - Herb Sutter
 
 - 예전에 CPU의 코어가 1개이던 시절에는 코어 클럭수가 높아지면 소프트웨어 성능도 따라서 높아졌었음 (공짜 점심)
 - 하지만 코어 클럭수에 한계가 찾아옴 → 코어 클럭수를 높이는 대신 코어의 개수를 늘리기 시작
