@@ -239,7 +239,97 @@ std::list<T> sequential_quick_sort(std::list<T> input)
 
 #### FP-스타일 병렬(parallel) Quick-Sort
 
-> On-work
+이 프로그램은 이미 함수형 스타일을 사용하고 있기 때문에, `future`를 사용하면 병렬화된 버전으로 전환하기가 쉽습니다. 아래쪽 코드에 나와있죠. 이 버전은 Quick-Sort 알고리즘을  `future`와 함수형 스타일을 사용해서 구현합니다.
+
+```C++
+// [Listing 4.13 : Parallel Quicksort using futures]
+
+template <typename T>
+std::list<T> parallel_quick_sort(std::list<T> input)
+{
+     if( input.empty() ){
+          return input;
+     }
+
+     std::list<T> result;    
+
+     result.splice( result.begin(), input, input.begin() ); 
+     T const& pivot = *result.begin();
+
+     auto divide_point = std::partition( input.begin(), input.end() ,
+                    [&](T const& t) {return t<pivot;}  
+               ); 
+
+     std::list<T> lower_part;
+     lower_part.splice( lower_part.end(), input, input.begin(),
+           divide_point );
+
+     // 1.
+     std::future<std::list<T>> new_lower( 
+               std::async(&parallel_quick_sort<T>, std::move(lower_part)  ) );
+     // 2.
+     auto new_higher(
+               parallel_quick_sort( std::move(input) )  ); 
+     // 3
+     result.splice(result.end(), new_higher);.
+     // 4.
+     result.splice(result.begin(), new_lower.get() );
+     
+     return result;
+}
+```
+
+가장 큰 변화는 현재 스레드에 있는 기준점(pivot)보다 작은 부분을 정렬하기 보다는,
+1.  `std::async()`를 사용해서 다른 스레드에게 넘겨서 정렬한다는 것입니다.
+2.  기준점보다 큰 부분은 직접 재귀(direct recursion)를 통해서 정렬됩니다.
+3.  재귀적으로 parallel_quick_sort()를 호출함으로써, 하드웨어 병렬성의 이점을 얻을 수 있습니다.
+
+만약 `std::async()`가 매번 새 스레드를 시작하고, 재귀를 3번 한다면, 8개의 스레드가 실행중일 겁니다. 재귀를 10회 진행하면 (1000여개의 원소가 있는 리스트를 정렬하기 위해서) 1024개의 스레드가 진행중이겠죠. 하드웨어가 감당할 수 있다면 말입니다. 만약 라이브러리가 너무 많은 일(task)들이 생성되었다고 판단하면(아마도 하드웨어가 병렬적으로 감당할 수 있는 수준을 넘어섰기 때문이겠죠.), 라이브러리는 동기적으로(synchronously)  일들을 새로 생성하는 상태로 전이할(switch)겁니다. 새로운 스레드를 만드는것 보다, 진행중인 스레드 안에서 get()을 호출하여 실행하게 되겠죠. 왜냐하면 다른 스레드에게 작업(task)를 넘기는 일의 오버헤드는 수행능력(performance)에 도움이 안될테니까, 새로운 스레드 생성을 지양하는(avoiding) 것입니다. std::async가 각 task마다 새 스레드를 시작하도록 하거나, 모든 일이 동기적으로 실행되도록 하는 구현을 따르는 것은 의미가 없습니다. std::launch::deferred가 명시적으로 정의(specified)되거나, std::launch::async가 명시적으로 정의되어있지 않다면 말이죠. 만약 당신이 자동적인 크기 조정을 위해 라이브러리에 의존하고 있다면, 당신의 구현을 위해서 라이브러리 문서에서 어떤 동작을 설명하는지 확인하는게 좋습니다.
+
+`std::async()`를 사용하기 보다, `std::packaged_task`와 `std::thread`를 간단하게 wrapper한 당신만의 `spawn_task()`를 쓸 수도 있을 겁니다. 4.14에 나와있는 것 처럼 말이죠. 함수를 실행(call)하기 위해 'std::packaged_task'를 만들고, thread위에서 실행하는 것이죠. 그리고 future를 반환하게 합니다.
+> you’d create a std::packaged_task for the result of the function call, get the future from it, run it on a thread, and return the future.
+
+이렇게 하면 그렇게 장점이 있는 것은 아닙니다.(실제로도 굉장한 oversubscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
+> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다.  
+
+이렇게 하는 것은 thread pool의 생성과 실행을 당신이 정말로 이해하고, 완전히 통제하고 싶을 때만 'std::async'보다 더 낫습니다.(in preference to)
+
+
+여튼, `parallel_quick_sort`로 돌아죠. 당신은 방금 new_higher를 위해서 재귀를 사용했습니다. 앞서 sequencial_quuck_sort부분과 같이 단순하게 splice할 수도 있죠. 하지만, new_lower는 여기선 std::future<std::list<T>>를 사용합니다. 그러니 splice()를 하기에 앞서 get()를 호출해서 list<T>를 얻어와야 하죠. 이렇게 하면 백그라운드에서 작업이 끝날때 까지 기다린 후, 그 값을 이동(move)시켜서 splice()를 호출합니다; get()은 rvalue reference를 반환하기 때문이죠. 그러니 move를 사용하는 것이 가능합니다. (이동문맥move semantics에 대해서는 appendix A, section A.1.1를 참조하세요.)
+
+비록 std::async()가 하드웨어 병렬성이 지원하는 한 최적으로 동작하긴 하지만, 이 방법은 여전히 이상적인 Quicksort의 병렬 구현이 아닙니다. 한 가지, std::partiotion은 많은 일을 하지만, 이 부분은 여전히 순차적 호출(sequential cal)로 구현되어 있습니다. 지금은 충분히 괜찮죠. 만약 당신이 최고속도의 병렬 구현에 관심이 있다면, 학술 문헌(academic literature)를 확인해보세요.
+
+```C++
+//[Listing 4.14] A sample implementation of spawn_task
+
+template<typename F, typename A>
+std::future<std::result_of<F(A&&)>::type>
+          spawn_task(F&& f, A&& a)
+{
+     // 편의를 위한 결과 타입의 재정의
+     typedef std::result_of<F(A&&)>>::type result_type;
+     
+     // packaged_task를 이용한 작업 생성.
+     std::packaged_task<result_type(A&&)> task( std::move(f) );
+
+     // 작업의 결과물을 위한 future type.
+     std::future<result_type> res(task.get_future());
+
+     // 백그라운드에서 작업 실행.
+     std::thread th(std::move(task), std::move(a));
+     th.detach();
+
+     // 앞서 정의한 future를 반환. 함수 외부에서는 get()통해 값을 받게 된다.
+     return res;
+}
+```
+
+함수형 프로그래밍이 유일한 병렬 프로그래밍 패러다임은 아닙니다. 이 패러다임에서는 공유 데이터의 사용을 지양(eschews)하죠. 다른 패러다임은 CSP(Commuting Sequential Process)입니다. 이 패러다임에서는 thread들이 개녀적으로 완전히 분리되어 있죠. 이 thread들은 공유데이터를 사용하지 않고 서로 메시지를 주고받는 통신채널을 사용합니다. 이 패러다임은 프로그래밍 언어 Erlang과, MPI(Message Passing Interface) 환경에서 적용된 방법이고, C와 C++를 사용하는 고성능 계산에 주로 사용됩니다. C++에서 이제는 이 패러다임을 지원한다는게 별로 놀랍진 않으실겁니다. 다음 section에서 한가지 활용법을 배워보죠.  
+
+> CSP     : https://en.wikipedia.org/wiki/Communicating_sequential_processes  
+> Erlang  : http://www.erlang.org/  
+> MPI     : http://mpi-forum.org/  
+
 
 ### 메세지 전달을 통해서 연산 동기화하기
 
@@ -250,4 +340,3 @@ std::list<T> sequential_quick_sort(std::list<T> input)
 스레드 간 연산을 동기화 하는 건 동시성을 사용하는 프로그램을 작성하는데 중요한 요소입니다. 만약 동기화가 없다면, 그 스레드들은 필수적으로 독립적이고 분리된 어플리케이션들로 작성되어야 할 겁니다. 서로 연관된 일을 처리하는 한 그룹 처럼 움직이도록 말이죠. 이번 단원에서는, **연산들을 동기화하는 다양한 방법**을 다뤘습니다. 간단한 조건 변수, future 와 promise, 그리고 Packaged tasks가 있었죠. **동기화 문제에 어떻게 접근할 것인가**도 다루었습니다.  입력에 따라서만 결과가 나오는 함수형 프로그래밍이나, 스레드간 통신이 비동기 메세징으로 이루어지는 메세지 전달이 있었죠.
 
 많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들입니다.
-
