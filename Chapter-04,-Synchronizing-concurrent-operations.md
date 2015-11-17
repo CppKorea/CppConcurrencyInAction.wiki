@@ -333,7 +333,163 @@ std::future<std::result_of<F(A&&)>::type>
 
 ### 메세지 전달을 통해서 연산 동기화하기
 
-> On-work
+> On-work  
+
+CSP의 아이디어는 단순합니다: 만약 공유 데이터가 없다면, 각 thread는 완전히 독립적이고, 순수하게 전달받는 메세지에 의해서만 반응하여 동작하죠. 그러니 각 thread는 사실상 상태머신(state machine)인 겁니다: 메세지를 받으면, 그 thread는 어떤 방법으로 상태를 갱신하고 다른 thread들에게 메세지를 보낼수도 있습니다. 이런 과정들이 초기 상태(initial state)에 따라서 수행되는(performed) 것이죠. 이런 thread들을 작성하는 한 방법은, 이런 thread들을 규칙화(formalize)하고, 유한 상태 머신(Finite State Machine) 모델을 구현하는 것입니다. 
+> Finite State Machine : https://ko.wikipedia.org/wiki/%EC%9C%A0%ED%95%9C_%EC%83%81%ED%83%9C_%EA%B8%B0%EA%B3%84
+
+
+하지만 이 방법만 있는 것은 아닙니다; 상태머신은 어플리케이션의 구조에 내재(implicit)되어 있을수도 있습니다. 이 방법에서는 프로그램의 주어진 상황에서 동작에 대한 명확한 명세(exact behavioral requirements)와 프로그래밍 팀의 기량이 있다면 어떤 시나리오가 주어져도 더 나은 수행을 보여주죠.(works better) 각 thread를 어떻게 구현하든, 독립적인 프로세스로 분리하는 것은 공유데이터의 병렬성으로 인한 복잡함을 굉장히 덜어주고, 따라서 프로그래밍도 쉬워집니다. 버그도 줄어들죠.
+
+진정한 Communicating Sequential Process 는 공유데이터가 없습니다. 모든 통신은 메세지 큐(message queue)를 통해서 이루어지죠. 하지만, C++ 스레드들은 주소공간을 공유하기 때문에, 이 요구사항을 충족시키는 것은 불가능합니다. 여기서 규칙(discipline)이 발생합니다: 어플리케이션이나 라이브러리 작성자 말이죠. 물론 메세지 큐는 thread들의 통신을 위해서 공유되어야 합니다. 하지만 내부사항(the details)은 라이브러리 안쪽으로 숨겨져야 하죠.
+
+잠시, ATM을 위한 코드를 구현하고 있다고 상상해봅시다. 이 코드는 돈을 인출하려는 사람과 연결된 은행과의 상호작용을 다뤄야 하죠. 카드 삽입, 메세지 출력, 키 입력, 현금 인출, 카드 반환과 같은 ATM의 물리적인 장치들도 통제해야 하죠.
+
+이 모든 것들을 다루는 방법으로는, 3개의 독립적인 thread로 코드를 분리하는 것을 생각할 수 있습니다. 하나는 ATM 기계(machinery)를, 하나는 ATM Logic을, 하나는 은행과의 통신을 담당하는 것이죠. 이 thread들은 데이터를 공유하기보다 서로 메세지를 전달하는 것으로 통신할 수 있습니다. 예컨대, 기계 담당 thread는 사용자가 카드를 입력하거나 버튼을 누르면,  Logic thread로 메세지를 보냅니다. 그리고 logic thread는 기계 thread로 얼마나 많은 돈을 출금할지 메세지를 보내는 것이죠. 이런 방식입니다.
+ATM logic을 모델링 하는것은 상태머신(state machine)입니다. 각 상태에서 thread는 적합한 메세지를 기다리고, 그 메세지가 오면 다음 절차로 진행하죠. 이 진행과정은 다른 상태로 전이(transition)하는 것입니다. 그리고 다시 메세지를 기다리는, 순환(cycle)이 반복되죠. 이 상태들은 [Figure 4.3]에 보이는 간단한 구현처럼 만들어질 수 있습니다.  
+이 단순화된 구현에서, 시스템은 카드가 삽입되기를 기다리고 있죠.   
+카드가 삽입되면, ATM 시스템은 사용자가 하나씩 PIN 번호를 하나씩 입력받습니다.  
+입력이 끝나면, PIN 번호는 인증과정을 거치죠(verified).  
+PIN이 잘못되어있으면, 그대로 끝입니다. 그러니 카드를 사용자에게 돌려주고 카드를 삽입하길 기다리는 상태로 복원(resume)하게 됩니다. 
+PIN이 인증되면, 진행과정(transaction)을 취소할지 인출금액을 입력할지를 기다립니다.
+만약 취소(cancel)를 누르면, 그대로 끝이고, 카드를 반환합니다.  
+인출금액을 선택하면, 시스템은 현금인출하고 카드를 반환할지, "금액부족"메세지를 출력하고 카드를 돌려줄지 은행으로부터의 확인을 기다립니다.   
+당연한 이야기지만, 실제 ATM은 더 복잡하겠죠. 하지만 이정도면 CSP의 아이디어를 표현하기엔 충분합니다.
+ATM logic을 위한 상태 머신을 설계 했으니, 이것을 각 상태를 멤버함수로 표현한 클래스로 구현할 수 있습니다. 각 멤버함수는 정해진 종류의 메세지 입력을 기다리고, 메세지가 도착하면 처리합니다. 다른 상태로 전이하는 것이죠. 각 메세지 타입들은 다른 `struct`로 표현됩니다. [Listing 4.15]는 이 시스템에서 ATM logic을 단순하게 구현한 부분을 보여줍니다. main루프와 초기상태의 구현(카드 삽입을 기다리는)도 확인할 수 있죠.
+
+보시는 것처럼, 메세지 전달을 위한 모든 필수적인 동기화들은 메세지-전달 라이브러리안에 완전히 감추어져 있습니다. (Appendix C를 참조하세요.)
+
+
+```C++
+// [Listing 4.15] A simple implementation of an ATM logic class
+struct card_inserted
+{
+     std::string account;
+};
+
+class atm
+{
+     messaging::receiver incoming;
+     messaging::sender bank;
+     messaging::sender interface_hardware;
+
+     void (atm::*state)();
+
+     std::string account;
+     std::string pin;
+
+     // 1. 
+     void waiting_for_card()
+     {
+          // 2. 
+          interface_hardware.send(display_enter_card());
+          // 3. 
+          incoming.wait()
+               .handle<card_inserted>(
+                    // 4. 
+                    [&](card_inserted const& msg)
+                    {
+                         account=msg.account;
+                         pin="";
+                         interface_hardware.send(display_enter_pin());
+                         state=&atm::getting_pin;
+                    }
+                    );
+     }
+     void getting_pin();
+
+public:
+     // 5.
+     void run()
+     {
+          // 6. 
+          state=&atm::waiting_for_card;
+          try
+          {
+               for(;;)
+               {
+                    // 7. 
+                    (this->*state)();
+               }
+          }
+          catch(messaging::close_queue const&)
+          { }
+     }
+};
+```
+
+앞서 언급한 것처럼, 여기에 표현된 구현(implementation)은 ATM에서 요구되는 실제 절차(real logic)보다  단순화한 것입니다. 하지만 당신은 메세지-전달 스타일 프로그래밍이 어떤 것인지 알려주고 있죠. 동시성(concurrency)과 동기화(synchronization) 문제(issue)는 생각할 필요가 없습니다. 단순히 어떤 상태에서 어떤 메세지를 전달받고, 어떤 메세지를 전달할 것인가를 고려하면 되죠.
+
+The state machine for this ATM logic runs on a single
+thread, with other parts of the system such as the interface to the bank and the terminal
+interface running on separate threads.
+
+이런 스타일의 프로그램 설계는 Actor model이라고 불립니다. (시스템에는 별개의 thread에서 동작하는 여러 actor들이 존재하고, 이 actor들이 다른 actor들에게 메세지를 보내면서 작업을 수행하는 것이죠. message를 통해서 직접 전달되는 것 이외에 공유되는 상태는 없습니다.)
+
+Execution starts with the run() member function (5), which sets the initial state to
+waiting_for_card (6) and then repeatedly executes the member function representing
+the current state (whatever it is) (7). The state functions are simple member functions
+of the atm class. The waiting_for_card state function (1) is also simple: it sends
+a message to the interface to display a “waiting for card” message (2) and then waits
+for a message to handle (3). The only type of message that can be handled here is a
+card_inserted message, which you handle with a lambda function (4). You could pass
+any function or function object to the handle function, but for a simple case like this,
+it’s easiest to use a lambda. Note that the handle() function call is chained onto the
+wait() function; if a message is received that doesn’t match the specified type, it’s discarded,
+and the thread continues to wait until a matching message is received.
+
+
+람다 함수 자체는 단순히 카드로부터 계좌번호를 받아(catch) 멤버 변수로 저장합니다. 이 과정에서 현재 PIN 번호를 지워버리고, 사용자로부터 PIN번호를 받기 위해서 하드웨어로 메세지를 보내죠. 그 다음에 `getting PIN`상태로 전이합니다. 한번 메세지 핸들러가 완료되면, 그 상태함수는 복귀하고, main 루프는 다음 상태 함수를 호출합니다.(7)
+
+
+`getting_pin`상태 함수는 [Figure 4.3]에서 표현된 것처럼 3가지 메세지를 다뤄야 하기 때문에 조금 더 복잡합니다. 아래쪽에서 확인해보죠.
+```C++
+// [Listing 4.16] The "getting_pin" state function for the simple ATM implementation
+
+void atm::getting_pin()
+{
+     incoming.wait()
+          // 1. 
+          .handle<digit_pressed>(
+               [&](digit_pressed const& msg)
+               {
+                    unsigned const pin_length=4;
+                    pin+=msg.digit;
+                    if(pin.length()==pin_length)
+                    {
+                         bank.send(verify_pin(account,pin,incoming));
+                         state=&atm::verifying_pin;
+                    }
+               }
+               )
+          // 2. 
+          .handle<clear_last_pressed>(
+               [&](clear_last_pressed const& msg)
+               {
+                    if(!pin.empty())
+                    {
+                         pin.resize(pin.length()-1);
+                    }
+               }
+               )
+          // 3. 
+          .handle<cancel_pressed>(
+               [&](cancel_pressed const& msg)
+               {
+                    state=&atm::done_processing;
+               }
+               );
+}
+
+이 경우, 3가지 메세지 타입들이 진행에 사용될 수 있습니다. 그러니 `wait()`함수는 3개의 `handle()`이 연속적으로 호출된 것이죠. 각각의 `handle()`호출은 템플릿 매개변수(parameter)로 전달받아 람다 함수로 전달합니다. handle()호출이 이렇게 연결되어(chained) 있기 때문에, wait() 구현은 함수가 `digit_pressed`메세지, `clear_last_pressed`메세지, 또는 `cancel_pressed` 메세지를 기다린다는 것을 알수 있습니다. 다른 메세지 타입들은 전부 무시되죠.(discarded)
+
+이 경우에는, 당신은 시스템이 메세지를 받으면 반드시 상태를 바꾸도록 할 필요는 없습니다. 예컨대, `digit_pressed`메세지를 받으면, 단순히 그 메세지를 pin에 마지막 숫자까지 더하는 것이죠. [Listing 4.15]에 있는 메인 루프에서는 `getting_pin()`을 다시 호출하고 다음 숫자입력을 기다릴 겁니다.(지움(clear)이거나 취소(cancel)일수도 있죠.)
+
+이러한 구현은 [figure 4.3]에 있는 행동과 대응합니다. 각 상태(state box)는 별개의 멤버함수로 구현이 가능하죠. 멤버함수에서는 관련된 메세지들을 기다리고, 적합한 메세지가 오면 상태를 갱신합니다.
+
+보시는 것처럼, 이 CSP 스타일 프로그래밍은 동시성 시스템을 굉장히 단순하게 만들 수 있습니다. 각 thread가 완전히 독립적으로 다뤄지기(treated) 때문이죠. 그러니 관심사항(concerns)을 분리하기 위해 다수의 thread들을 사용하는 것과, 그렇게 하기 위해서 thread들 간의 작업을 어떻게 분할할 것인지를 명시적으로(explicitly) 결정해야 합니다.
+
+
 
 ## 5.  요약(Summary)
 
