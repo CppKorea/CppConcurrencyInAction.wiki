@@ -1,10 +1,10 @@
 # Chap 04 : 병렬적인 연산들의 동기화
 
 > Synchronizing concurrent operations에 대한 번역.  
-> * 김 선민  
-> * 박 동하 |  [Dong Ha. Park](https://github.com/luncliff "github profile") |  <luncliff@gmail.com>
+> * 김 선민 | (작업 결과물이 곧 추가 됩니다.)
+> * 박 동하 |  [Park  Dong Ha](https://github.com/luncliff "github profile") | <luncliff@gmail.com> 
 
-현재 번역은 '진행 중'입니다.
+현재 번역은 '진행 중'입니다. 후반부에서 appendix C에 대한 참조가 있었습니다. 사진을 추가하면서 코드를 작성해 같이 추가할 예정입니다.
 
 ---
 
@@ -43,7 +43,7 @@ C++ 표준 라이브러리에서, clock은 시간정보를 표현하는데 사�
 
 현재시각은 정적 멤버함수인 now()를 호출해서 얻을 수 있습니다. 가령, `std::chrono::system_clock::now()`는 `system_clock`의 현재시간을 반환하죠. 이 시점(time point)의 타입은 `time_point` 멤버로 정해져 있습니다. 그러니 `some_clock::now()`의 타입은 `some_clock::time_point` 인거죠.
 
-> tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다.
+> tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다. - 박 동하
 
 측정 주기(tick period)는 '초'단위의 '분수'로 정의됩니다. 이 분수는 clock의 period멤버 typedef에 전달되죠. 가령, 초당 25회 측정되는 시계의 주기는 `std::ratio<1,25>`로 표기됩니다. 반면에 2.5초마다 1회 측정되는 경우는 `std::ratio<5,2>`로 표시되죠. 만약 측정 주기가 실행시간(runtime)까지 알 수 없거나, 프로그램(Application)의 실행 도중에 달라질 수 있으면, 측정 주기(tick period)는 가능한 가장 짧은 측정 주기의 평균값으로 결정됩니다. 또는 라이브러리의 작성자가 적합하다고 지정한 값을 가지게 되죠. 관측된(observed) 측정 주기가 정의된 주기와 일치한다는 것은 보장할 수 없습니다.
 
@@ -60,7 +60,7 @@ duration은 '시간'을 지원하는 부분들 중 가장 단순합니다. `std:
 
 기간들 간의 변환은 값의 버림이 요구되지 않는 한(더 적은 '정밀도'로의 narrowing이 아닌 한)묵시적으로 이루어집니다. 때문에 시간에서 초로 변환하는 것은 괜찮지만, 초에서 시간으로 변환하는 것은 묵시적으로 이루어지지 않죠.) 명시적으로 변환하는 것은 `std::duration_cast<>`를 통해서 할 수 있습니다.
 
-```
+```C++
 std::chrono::milliseconds ms(54802);
 std::chrono::seconds s = std::chrono::duration_cast<std::chrono::seconds> (ms)
 // 밀리 초에서 초 단위로의 변환. 정밀도가 감소하기 때문에 명시적 변환이 필요하다.
@@ -72,7 +72,7 @@ Duration(기간)은 산술연산도 지원합니다. 그러니 당신이 원한�
 
 Duration-based(기간을 사용한) 대기는 `std::chrono::duration<>` 개체(instance)를 필요로 합니다. 예컨대, 당신이 future가 준비되기까지 최대 35 밀리초간 대기한다면, 이런식으로 표현할 수 있습니다. 
 
-```
+```C++
 std::future<int> f = std::async(some_task);
 if( f.wait_for( std::chrono::milliseconds(35) ) == std::future_status::ready )
 {
@@ -104,7 +104,7 @@ duration-based 대기에서 duration은 라이브러리 내부의 `steady_clock`
 
 물론, 하나의 시점에서 다른 시점을 뺄 수도 있습니다. 이 때 결과는 두 시점의 시간 간격을 duration 값으로 반환해주죠. 이 연산은 코드블럭의 시간을 계산하는 데 유용하게 쓰일 수 있습니다. 예를 들어보죠.
 
-```
+```C++
 
 auto start = std::chrono::high_resolution_clock::now();
 do_something();
@@ -122,8 +122,8 @@ std::cout << "do_something() took "
 
 (wait 함수에 파라미터로 넘겨준다는 점으로 미루어) 예상하셨겠지만, time point는 wait함수의 `_until` 파생형과 같이 사용되기도 합니다. 일반적인 사용예시는 프로그램에서 고정된 시점에서부터 `some-clock::now()`로부의 시간 차(offset)계산입니다. system time과 연동된 time point는 `time_t`에서 `std::chrono::system_clock::to_time_point()` 정적 멤버 함수를 호출하는 것으로 획득할 수 있습니다. 이 값은 사용자에게 가시적인 시간(user-visible time)에 연산을 스케줄링하는데 사용되죠. 예를 들자면, 만약 어떤 condition-variable과 관련된 이벤트의 발생까지 최대 500밀리초 동안 대기한다고 하면, 아마 이런 코드를 작성하게 될 겁니다.
 
-```
-// <Listing 4.11>
+```C++
+// [Listing 4.11]
 #include <condition_variable>
 #include <mutex>
 #include <chrono>
@@ -174,7 +174,7 @@ Thread간의 데이터를 공유하는 것 보다, 각 연산(task)들에게 필
 
 함수형 프로그래밍(FP : Functional Programming)이라는 용어는 함수의 결과가 오직 그 함수에게 전달되는 매개변수(parameter)에 의해서만 결정되고, 함수 외부의 상태와는 분리되어 있는(의존하지 않는) 프로그래밍 스타일을 의미합니다.  이런 방법은 함수의 수학적 개념과 관련되어 있습니다. 그리고 이것의 의미는, 함수를 같은 인자(parameter)로 2번 호출하면, 그 결과는 완전히 똑같다는 것이죠. 이것이 C++ 표준 라이브러리에 있는 `sin`, `cos`, 그리고` sqrt`와 같은 수학적인 함수들의 속성(property)입니다. 단순한 타입들의 기본연산도 마찬가지 입니다. `3+3`, `6*9`, `1.3/4.7`처럼요. 순수한(pure) 함수의 효과는 온전히 반환 값으로만 제한됩니다.
 
-> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기.
+> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기로 보입니다. - 박 동하
 
 이렇게 되면 생각하기 쉬워집니다. 특히 동시성(concurrency)이 개입할때 그렇죠. 왜냐하면 공유 메모리와 관련된 (3장에서 다루었던) 대부분의 문제들이 사라지니까요. 공유 데이터에 변경이 없다면, 경쟁 상태(race condition)가 사라지고, 따라서 공유 데이터를 `mutex`를 사용해서 보호할 필요도 없어집니다. 마치 병렬적인 시스템에서 프로그래밍을 하는데 점차 더 사용되고 있는 Haskell 프로그래밍 언어처럼 강력한 단순화를 보여주죠. Haskell에서 모든 함수들은 기본적으로(by default) 순수(pure)합니다. 대부분이 순수하기 때문에, 순수하지 않은(impure) 함수들은 실제로 공유 상태를 변경합니다. 그러니 어떻게 이 순수하지 않은 함수들이 어플리케이션(application)의  전체구조에 적합하게 사용될지 고려하기(reason) 쉬워지는 것이죠.
 함수형 프로그래밍의 이점들은 함수형 프로그래밍 패러다임에만 국한되지는 않습니다. 무엇보다(however), C++는 멀티 패러다임 언어이고, 프로그램을 함수형 프로그래밍 스타일로 작성하는 것이 가능합니다. C++11은  C++98에 비해 이 부분에서도 쉽죠.  
@@ -188,7 +188,7 @@ FP-스타일 동시성을 위해서 `future`를 사용하는 것을 보여드리
 A sorted copy of the list is obtained by sorting the two sets and returning the sorted list of values less than the pivot, followed by the pivot, followed by the sorted list of values greater than or equal to the pivot. 
 그림 4.2는 10개의 정수가 이 방법으로 정렬되는 것을 보여줍니다. FP-스타일의 절차적인 구현형태는 아래쪽에 있습니다. 이 구현은 `std::sort()`처럼 배치상태를 바꾸기 보다는 리스트를 값으로 반환(return by value) 합니다.
 
-```
+```C++
 // [Listing 4.12 : A sequental implementation of Quicksort]
 
 template <typename T>
@@ -200,41 +200,48 @@ std::list<T> sequential_quick_sort(std::list<T> input)
 
      std::list<T> result;    
 
-     result.splice( result.begin(), input, input.begin() );     // 1.
+     // 1.
+     result.splice( result.begin(), input, input.begin() );
+     // 2.
+     T const& pivot = *result.begin();
 
-     T const& pivot = *result.begin();          // 2.
-
+     // 3.
      auto divide_point = std::partition( input.begin(), input.end() ,
                     [&](T const& t) {return t<pivot;}  
-               );     // 3. 
+               ); 
 
+     // 4.
      std::list<T> lower_part;
-     lower_part.splice( lower_part.end(), input, input.begin(), divide_point );     // 4.
+     lower_part.splice( 
+               lower_part.end(), input, input.begin(), divide_point );
 
+     // 5.
      auto new_lower( 
-               sequential_quick_sort( std::move(lower_part) )  );     // 5.
+               sequential_quick_sort( std::move(lower_part) )  );
+     // 6.
      auto new_higher(
-               sequential_quick_sort( std::move(input) )  );     // 6. 
+               sequential_quick_sort( std::move(input) )  ); 
 
-     result.splice(result.end(), new_higher);     // 7.
-     result.splice(result.begin(), new_lower);     // 8.
+     // 7.
+     result.splice(result.end(), new_higher);
+     // 8.
+     result.splice(result.begin(), new_lower);
      
      return result;
 }
 ```
 
 비록 FP-스타일이긴 하지만, 이대로라면 많은 복사가 발생하게 됩니다. 그렇기 때문에 내부적으로는 '일반적인' 스타일을 사용할 필요가 있죠.  
-\1. 당신은 `splice()`를 사용해서 리스트를 잘라내면서 첫번째 원소를 기준점(pivot)으로 지정합니다.  
-\2. 이 방법은 잠재적으로 차선의(suboptimal) 정렬(비교나 교환횟수의 측면에서)로 이어집니다만,`std::list`로 무엇인가 하는 것은 리스트 순회로 인해서 시간을 더 소비할 여지가 있습니다.  
-\3. 다음에는 `std::partition`을 사용해서 리스트를 pivot보다 작은 값들과 작지 않은 값들로 분할(divide)합니다.  
+(1). 당신은 `splice()`를 사용해서 리스트를 잘라내면서 첫번째 원소를 기준점(pivot)으로 지정합니다.  
+(2). 이 방법은 잠재적으로 차선의(suboptimal) 정렬(비교나 교환횟수의 측면에서)로 이어집니다만,`std::list`로 무엇인가 하는 것은 리스트 순회로 인해서 시간을 더 소비할 여지가 있습니다.  
+(3). 다음에는 `std::partition`을 사용해서 리스트를 pivot보다 작은 값들과 작지 않은 값들로 분할(divide)합니다.  
 
 분할 기준을 명시하는 가장 쉬운방법은 람다(lambda) 함수를 사용하는 것입니다. 참조 캡쳐(reference capture)를 사용해서 pivot을 값으로 복사하는것을 방지해야 하죠. (Ref : appendix A, section A.7)  
 
-\4. 이제, FP스타일 형식(interface)으로 최적화되었습니다. 그러니 만약 당신이 절반으로 나누어 재귀를 사용하면, 2개의 리스트들이 필요하죠. 이 부분은 `splice()`를 사용해, `input`에서 `divide_point`까지 잘라내어 `lower_part`리스트로 집어넣으면 됩니다.  
-\5.\6. 이렇게 하면 남아있는 값들은 `input`에 남아있게 되죠. 이 두 리스트(`input`과 `lower_part`)를 재귀호출로 정렬합니다.  
-
-\7. 여기서도 `std::move`를 사용하면 다시 복사를 막을 수 있죠. 결과값은 묵시적으로 옮겨집니다. 마지막으로, `splice()`를 다시 쓰면 result를 올바른 순서로 맞추게 됩니다(piece). new_higher 값은 마지막에 위치하게  되죠.  
-\8. `new_higher`값은 pivot 뒤에 위치하며, `new_lower`값은 시작부분, `pivot`앞쪽에 위치합니다.  
+(4). 이제, FP스타일 형식(interface)으로 최적화되었습니다. 그러니 만약 당신이 절반으로 나누어 재귀를 사용하면, 2개의 리스트들이 필요하죠. 이 부분은 `splice()`를 사용해, `input`에서 `divide_point`까지 잘라내어 `lower_part`리스트로 집어넣으면 됩니다.  
+(5).(6). 이렇게 하면 남아있는 값들은 `input`에 남아있게 되죠. 이 두 리스트(`input`과 `lower_part`)를 재귀호출로 정렬합니다.  
+(7). 여기서도 `std::move`를 사용하면 다시 복사를 막을 수 있죠. 결과값은 묵시적으로 옮겨집니다. 마지막으로, `splice()`를 다시 쓰면 result를 올바른 순서로 맞추게 됩니다(piece). new_higher 값은 마지막에 위치하게 되죠.  
+(8). `new_higher`값은 pivot 뒤에 위치하며, `new_lower`값은 시작부분, `pivot`앞쪽에 위치합니다.  
 
 
 #### FP-스타일 병렬(parallel) Quick-Sort
@@ -279,25 +286,24 @@ std::list<T> parallel_quick_sort(std::list<T> input)
 }
 ```
 
-가장 큰 변화는 현재 스레드에 있는 기준점(pivot)보다 작은 부분을 정렬하기 보다는,
-1.  `std::async()`를 사용해서 다른 스레드에게 넘겨서 정렬한다는 것입니다.
-2.  기준점보다 큰 부분은 직접 재귀(direct recursion)를 통해서 정렬됩니다.
-3.  재귀적으로 parallel_quick_sort()를 호출함으로써, 하드웨어 병렬성의 이점을 얻을 수 있습니다.
+가장 큰 변화는 현재 스레드에 있는 기준점(pivot)보다 작은 부분을 정렬하기 보다는,  
+1.  `std::async()`를 사용해서 다른 스레드에게 넘겨서 정렬한다는 것입니다.  
+2.  기준점보다 큰 부분은 직접 재귀(direct recursion)를 통해서 정렬됩니다.  
+3.  재귀적으로 parallel_quick_sort()를 호출함으로써, 하드웨어 병렬성의 이점을 얻을 수 있습니다.  
 
-만약 `std::async()`가 매번 새 스레드를 시작하고, 재귀를 3번 한다면, 8개의 스레드가 실행중일 겁니다. 재귀를 10회 진행하면 (1000여개의 원소가 있는 리스트를 정렬하기 위해서) 1024개의 스레드가 진행중이겠죠. 하드웨어가 감당할 수 있다면 말입니다. 만약 라이브러리가 너무 많은 일(task)들이 생성되었다고 판단하면(아마도 하드웨어가 병렬적으로 감당할 수 있는 수준을 넘어섰기 때문이겠죠.), 라이브러리는 동기적으로(synchronously)  일들을 새로 생성하는 상태로 전이할(switch)겁니다. 새로운 스레드를 만드는것 보다, 진행중인 스레드 안에서 get()을 호출하여 실행하게 되겠죠. 왜냐하면 다른 스레드에게 작업(task)를 넘기는 일의 오버헤드는 수행능력(performance)에 도움이 안될테니까, 새로운 스레드 생성을 지양하는(avoiding) 것입니다. std::async가 각 task마다 새 스레드를 시작하도록 하거나, 모든 일이 동기적으로 실행되도록 하는 구현을 따르는 것은 의미가 없습니다. std::launch::deferred가 명시적으로 정의(specified)되거나, std::launch::async가 명시적으로 정의되어있지 않다면 말이죠. 만약 당신이 자동적인 크기 조정을 위해 라이브러리에 의존하고 있다면, 당신의 구현을 위해서 라이브러리 문서에서 어떤 동작을 설명하는지 확인하는게 좋습니다.
+만약 `std::async()`가 매번 새 스레드를 시작하고, 재귀를 3번 한다면, 8개의 스레드가 실행중일 겁니다. 재귀를 10회 진행하면 (1000여개의 원소가 있는 리스트를 정렬하기 위해서) 1024개의 스레드가 진행중이겠죠. 하드웨어가 감당할 수 있다면 말입니다. 만약 라이브러리가 너무 많은 일(task)들이 생성되었다고 판단하면(아마도 하드웨어가 병렬적으로 감당할 수 있는 수준을 넘어섰기 때문이겠죠.), 라이브러리는 동기적으로(synchronously)  일들을 새로 생성하는 상태로 전이할(switch)겁니다. 새로운 스레드를 만드는것 보다, 진행중인 스레드 안에서 `get()`을 호출하여 실행하게 되겠죠. 왜냐하면 다른 스레드에게 작업(task)를 넘기는 일의 오버헤드는 수행능력(performance)에 도움이 안될테니까, 새로운 스레드 생성을 지양하는(avoiding) 것입니다. `std::async`가 각 task마다 새 스레드를 시작하도록 하거나, 모든 일이 동기적으로 실행되도록 하는 구현을 따르는 것은 의미가 없습니다. `std::launch::deferred`가 명시적으로 정의(specified)되거나, `std::launch::async`가 명시적으로 정의되어있지 않다면 말이죠. 만약 당신이 자동적인 크기 조정을 위해 라이브러리에 의존하고 있다면, 당신의 구현을 위해서 라이브러리 문서에서 어떤 동작을 설명하는지 확인하는게 좋습니다.
 
 `std::async()`를 사용하기 보다, `std::packaged_task`와 `std::thread`를 간단하게 wrapper한 당신만의 `spawn_task()`를 쓸 수도 있을 겁니다. 4.14에 나와있는 것 처럼 말이죠. 함수를 실행(call)하기 위해 'std::packaged_task'를 만들고, thread위에서 실행하는 것이죠. 그리고 future를 반환하게 합니다.
 > you’d create a std::packaged_task for the result of the function call, get the future from it, run it on a thread, and return the future.
 
-이렇게 하면 그렇게 장점이 있는 것은 아닙니다.(실제로도 굉장한 oversubscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
-> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다.  
+이렇게 하면 어떤 굉장한 장점이 있는 것은 아닙니다.(실제로도 상당한 Oversubscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
+> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다. - 박 동하
 
-이렇게 하는 것은 thread pool의 생성과 실행을 당신이 정말로 이해하고, 완전히 통제하고 싶을 때만 'std::async'보다 더 낫습니다.(in preference to)
+이렇게 하는 것은 thread pool의 생성과 실행을 당신이 정말로 이해하고, 완전히 통제하고 싶을 때만 'std::async'보다 더 낫습니다.(in preference to)  
 
+여튼, `parallel_quick_sort`로 돌아가죠. 당신은 방금 `new_higher`를 위해서 재귀를 사용했습니다. 앞서 `sequential_quick_sort`부분과 같이 단순하게 `splice`할 수도 있죠. 하지만, `new_lower`는 여기선 `std::future<std::list<T>>`를 사용합니다. 그러니 `splice()`를 하기에 앞서 `get()`를 호출해서 `list<T>`를 얻어와야 하죠. 이렇게 하면 백그라운드에서 작업이 끝날때 까지 기다린 후, 그 값을 이동(move)시켜서 `splice()`를 호출합니다; get()은 r-value reference를 반환하기 때문이죠. 그러니 move를 사용하는 것이 가능합니다. (이동 문맥(move semantics)에 대해서는 appendix A, section A.1.1를 참조하세요.)
 
-여튼, `parallel_quick_sort`로 돌아죠. 당신은 방금 new_higher를 위해서 재귀를 사용했습니다. 앞서 sequencial_quuck_sort부분과 같이 단순하게 splice할 수도 있죠. 하지만, new_lower는 여기선 std::future<std::list<T>>를 사용합니다. 그러니 splice()를 하기에 앞서 get()를 호출해서 list<T>를 얻어와야 하죠. 이렇게 하면 백그라운드에서 작업이 끝날때 까지 기다린 후, 그 값을 이동(move)시켜서 splice()를 호출합니다; get()은 rvalue reference를 반환하기 때문이죠. 그러니 move를 사용하는 것이 가능합니다. (이동문맥move semantics에 대해서는 appendix A, section A.1.1를 참조하세요.)
-
-비록 std::async()가 하드웨어 병렬성이 지원하는 한 최적으로 동작하긴 하지만, 이 방법은 여전히 이상적인 Quicksort의 병렬 구현이 아닙니다. 한 가지, std::partiotion은 많은 일을 하지만, 이 부분은 여전히 순차적 호출(sequential cal)로 구현되어 있습니다. 지금은 충분히 괜찮죠. 만약 당신이 최고속도의 병렬 구현에 관심이 있다면, 학술 문헌(academic literature)를 확인해보세요.
+비록 `std::async()`가 하드웨어 병렬성이 지원하는 한 최적으로 동작하긴 하지만, 이 방법은 여전히 이상적인 Quicksort의 병렬 구현이 아닙니다. 한 가지, `std::partition`은 많은 일을 하지만, 이 부분은 여전히 순차적 호출(sequential call)로 구현되어 있습니다. 지금은 충분히 괜찮죠. 만약 당신이 최고속도의 병렬 구현에 관심이 있다면, 학술 문헌(academic literature)를 확인해보세요.
 
 ```C++
 //[Listing 4.14] A sample implementation of spawn_task
@@ -336,29 +342,28 @@ std::future<std::result_of<F(A&&)>::type>
 > On-work  
 
 CSP의 아이디어는 단순합니다: 만약 공유 데이터가 없다면, 각 thread는 완전히 독립적이고, 순수하게 전달받는 메세지에 의해서만 반응하여 동작하죠. 그러니 각 thread는 사실상 상태머신(state machine)인 겁니다: 메세지를 받으면, 그 thread는 어떤 방법으로 상태를 갱신하고 다른 thread들에게 메세지를 보낼수도 있습니다. 이런 과정들이 초기 상태(initial state)에 따라서 수행되는(performed) 것이죠. 이런 thread들을 작성하는 한 방법은, 이런 thread들을 규칙화(formalize)하고, 유한 상태 머신(Finite State Machine) 모델을 구현하는 것입니다. 
-> Finite State Machine : https://ko.wikipedia.org/wiki/%EC%9C%A0%ED%95%9C_%EC%83%81%ED%83%9C_%EA%B8%B0%EA%B3%84
+
+> 유한 상태 기계(Finite State Machine)  
+>   : https://ko.wikipedia.org/wiki/%EC%9C%A0%ED%95%9C_%EC%83%81%ED%83%9C_%EA%B8%B0%EA%B3%84  
 
 
 하지만 이 방법만 있는 것은 아닙니다; 상태머신은 어플리케이션의 구조에 내재(implicit)되어 있을수도 있습니다. 이 방법에서는 프로그램의 주어진 상황에서 동작에 대한 명확한 명세(exact behavioral requirements)와 프로그래밍 팀의 기량이 있다면 어떤 시나리오가 주어져도 더 나은 수행을 보여주죠.(works better) 각 thread를 어떻게 구현하든, 독립적인 프로세스로 분리하는 것은 공유데이터의 병렬성으로 인한 복잡함을 굉장히 덜어주고, 따라서 프로그래밍도 쉬워집니다. 버그도 줄어들죠.
 
 진정한 Communicating Sequential Process 는 공유데이터가 없습니다. 모든 통신은 메세지 큐(message queue)를 통해서 이루어지죠. 하지만, C++ 스레드들은 주소공간을 공유하기 때문에, 이 요구사항을 충족시키는 것은 불가능합니다. 여기서 규칙(discipline)이 발생합니다: 어플리케이션이나 라이브러리 작성자 말이죠. 물론 메세지 큐는 thread들의 통신을 위해서 공유되어야 합니다. 하지만 내부사항(the details)은 라이브러리 안쪽으로 숨겨져야 하죠.
 
+> 지금부터는 ATM을 사용한 예시입니다 - 박 동하  
+
 잠시, ATM을 위한 코드를 구현하고 있다고 상상해봅시다. 이 코드는 돈을 인출하려는 사람과 연결된 은행과의 상호작용을 다뤄야 하죠. 카드 삽입, 메세지 출력, 키 입력, 현금 인출, 카드 반환과 같은 ATM의 물리적인 장치들도 통제해야 하죠.
 
-이 모든 것들을 다루는 방법으로는, 3개의 독립적인 thread로 코드를 분리하는 것을 생각할 수 있습니다. 하나는 ATM 기계(machinery)를, 하나는 ATM Logic을, 하나는 은행과의 통신을 담당하는 것이죠. 이 thread들은 데이터를 공유하기보다 서로 메세지를 전달하는 것으로 통신할 수 있습니다. 예컨대, 기계 담당 thread는 사용자가 카드를 입력하거나 버튼을 누르면,  Logic thread로 메세지를 보냅니다. 그리고 logic thread는 기계 thread로 얼마나 많은 돈을 출금할지 메세지를 보내는 것이죠. 이런 방식입니다.
-ATM logic을 모델링 하는것은 상태머신(state machine)입니다. 각 상태에서 thread는 적합한 메세지를 기다리고, 그 메세지가 오면 다음 절차로 진행하죠. 이 진행과정은 다른 상태로 전이(transition)하는 것입니다. 그리고 다시 메세지를 기다리는, 순환(cycle)이 반복되죠. 이 상태들은 [Figure 4.3]에 보이는 간단한 구현처럼 만들어질 수 있습니다.  
-이 단순화된 구현에서, 시스템은 카드가 삽입되기를 기다리고 있죠.   
-카드가 삽입되면, ATM 시스템은 사용자가 하나씩 PIN 번호를 하나씩 입력받습니다.  
-입력이 끝나면, PIN 번호는 인증과정을 거치죠(verified).  
-PIN이 잘못되어있으면, 그대로 끝입니다. 그러니 카드를 사용자에게 돌려주고 카드를 삽입하길 기다리는 상태로 복원(resume)하게 됩니다. 
-PIN이 인증되면, 진행과정(transaction)을 취소할지 인출금액을 입력할지를 기다립니다.
-만약 취소(cancel)를 누르면, 그대로 끝이고, 카드를 반환합니다.  
-인출금액을 선택하면, 시스템은 현금인출하고 카드를 반환할지, "금액부족"메세지를 출력하고 카드를 돌려줄지 은행으로부터의 확인을 기다립니다.   
-당연한 이야기지만, 실제 ATM은 더 복잡하겠죠. 하지만 이정도면 CSP의 아이디어를 표현하기엔 충분합니다.
+이 모든 것들을 다루는 방법으로는, 3개의 독립적인 thread로 코드를 분리하는 것을 생각할 수 있습니다. 하나는 ATM 기계(machinery)를, 하나는 ATM Logic을, 하나는 은행과의 통신을 담당하는 것이죠. 이 thread들은 데이터를 공유하기보다 서로 메세지를 전달하는 것으로 통신할 수 있습니다. 예컨대, 기계 담당 thread는 사용자가 카드를 입력하거나 버튼을 누르면,  Logic thread로 메세지를 보냅니다. 그리고 logic thread는 기계 thread로 얼마나 많은 돈을 출금할지 메세지를 보내는 것이죠. 이런 방식입니다.  
+
+ATM logic을 모델링 하는것은 상태머신(state machine)입니다. 각 상태에서 thread는 적합한 메세지를 기다리고, 그 메세지가 오면 다음 절차로 진행하죠. 이 진행과정은 다른 상태로 전이(transition)하는 것입니다. 그리고 다시 메세지를 기다리는, 순환(cycle)이 반복되죠. 이 상태들은 [Figure 4.3]에 보이는 간단한 구현처럼 만들어질 수 있습니다. 이 단순화된 구현에서, 시스템은 카드가 삽입되기를 기다리고 있습니다. 카드가 삽입되면, ATM 시스템은 사용자가 하나씩 PIN 번호를 하나씩 입력받습니다.  
+입력이 끝나면, PIN 번호는 인증과정을 거치죠(verified). 만약 PIN이 잘못되어있으면, 그대로 끝입니다. 그러니 카드를 사용자에게 돌려주고 카드를 삽입하길 기다리는 상태로 복원(resume)하게 됩니다. PIN이 인증되면, 진행과정(transaction)을 취소할지 인출금액을 입력할지를 기다립니다. 만약 취소(cancel)를 누르면, 그대로 끝이고, 카드를 반환합니다. 
+인출금액을 선택하면, 시스템은 현금인출하고 카드를 반환할지, "금액부족"메세지를 출력하고 카드를 돌려줄지 은행으로부터의 확인을 기다립니다. 당연한 이야기지만, 실제 ATM은 더 복잡하겠죠. 하지만 이정도면 CSP의 아이디어를 표현하기엔 충분합니다.  
+
 ATM logic을 위한 상태 머신을 설계 했으니, 이것을 각 상태를 멤버함수로 표현한 클래스로 구현할 수 있습니다. 각 멤버함수는 정해진 종류의 메세지 입력을 기다리고, 메세지가 도착하면 처리합니다. 다른 상태로 전이하는 것이죠. 각 메세지 타입들은 다른 `struct`로 표현됩니다. [Listing 4.15]는 이 시스템에서 ATM logic을 단순하게 구현한 부분을 보여줍니다. main루프와 초기상태의 구현(카드 삽입을 기다리는)도 확인할 수 있죠.
 
-보시는 것처럼, 메세지 전달을 위한 모든 필수적인 동기화들은 메세지-전달 라이브러리안에 완전히 감추어져 있습니다. (Appendix C를 참조하세요.)
-
+보시는 것처럼, 메세지 전달을 위한 모든 필수적인 동기화들은 메세지-전달(message-passing) 라이브러리 안에 완전히 감추어져 있습니다. (Ref : Appendix C)
 
 ```C++
 // [Listing 4.15] A simple implementation of an ATM logic class
@@ -426,23 +431,20 @@ interface running on separate threads.
 
 이런 스타일의 프로그램 설계는 Actor model이라고 불립니다. (시스템에는 별개의 thread에서 동작하는 여러 actor들이 존재하고, 이 actor들이 다른 actor들에게 메세지를 보내면서 작업을 수행하는 것이죠. message를 통해서 직접 전달되는 것 이외에 공유되는 상태는 없습니다.)
 
-Execution starts with the run() member function (5), which sets the initial state to
-waiting_for_card (6) and then repeatedly executes the member function representing
-the current state (whatever it is) (7). The state functions are simple member functions
-of the atm class. The waiting_for_card state function (1) is also simple: it sends
-a message to the interface to display a “waiting for card” message (2) and then waits
-for a message to handle (3). The only type of message that can be handled here is a
-card_inserted message, which you handle with a lambda function (4). You could pass
-any function or function object to the handle function, but for a simple case like this,
-it’s easiest to use a lambda. Note that the handle() function call is chained onto the
-wait() function; if a message is received that doesn’t match the specified type, it’s discarded,
-and the thread continues to wait until a matching message is received.
+Execution starts with the run() member function (5), which sets the initial state to waiting_for_card (6)  
+and then repeatedly executes the member function representing the current state (whatever it is) (7).  
+
+The state functions are simple member functions of the atm class. The waiting_for_card state function (1) is also simple:  
+it sends a message to the interface to display a “waiting for card” message (2)  
+and then waits for a message to handle (3).  
+The only type of message that can be handled here is a card_inserted message, which you handle with a lambda function (4).  
+You could pass any function or function object to the handle function, but for a simple case like this, it’s easiest to use a lambda. Note that the handle() function call is chained onto the wait() function; if a message is received that doesn’t match the specified type, it’s discarded, and the thread continues to wait until a matching message is received.
 
 
 람다 함수 자체는 단순히 카드로부터 계좌번호를 받아(catch) 멤버 변수로 저장합니다. 이 과정에서 현재 PIN 번호를 지워버리고, 사용자로부터 PIN번호를 받기 위해서 하드웨어로 메세지를 보내죠. 그 다음에 `getting PIN`상태로 전이합니다. 한번 메세지 핸들러가 완료되면, 그 상태함수는 복귀하고, main 루프는 다음 상태 함수를 호출합니다.(7)
 
-
 `getting_pin`상태 함수는 [Figure 4.3]에서 표현된 것처럼 3가지 메세지를 다뤄야 하기 때문에 조금 더 복잡합니다. 아래쪽에서 확인해보죠.
+
 ```C++
 // [Listing 4.16] The "getting_pin" state function for the simple ATM implementation
 
@@ -480,6 +482,7 @@ void atm::getting_pin()
                }
                );
 }
+```
 
 이 경우, 3가지 메세지 타입들이 진행에 사용될 수 있습니다. 그러니 `wait()`함수는 3개의 `handle()`이 연속적으로 호출된 것이죠. 각각의 `handle()`호출은 템플릿 매개변수(parameter)로 전달받아 람다 함수로 전달합니다. handle()호출이 이렇게 연결되어(chained) 있기 때문에, wait() 구현은 함수가 `digit_pressed`메세지, `clear_last_pressed`메세지, 또는 `cancel_pressed` 메세지를 기다린다는 것을 알수 있습니다. 다른 메세지 타입들은 전부 무시되죠.(discarded)
 
@@ -490,9 +493,9 @@ void atm::getting_pin()
 보시는 것처럼, 이 CSP 스타일 프로그래밍은 동시성 시스템을 굉장히 단순하게 만들 수 있습니다. 각 thread가 완전히 독립적으로 다뤄지기(treated) 때문이죠. 그러니 관심사항(concerns)을 분리하기 위해 다수의 thread들을 사용하는 것과, 그렇게 하기 위해서 thread들 간의 작업을 어떻게 분할할 것인지를 명시적으로(explicitly) 결정해야 합니다.
 
 
-
 ## 5.  요약(Summary)
 
 스레드 간 연산을 동기화 하는 건 동시성을 사용하는 프로그램을 작성하는데 중요한 요소입니다. 만약 동기화가 없다면, 그 스레드들은 필수적으로 독립적이고 분리된 어플리케이션들로 작성되어야 할 겁니다. 서로 연관된 일을 처리하는 한 그룹 처럼 움직이도록 말이죠. 이번 단원에서는, **연산들을 동기화하는 다양한 방법**을 다뤘습니다. 간단한 조건 변수, future 와 promise, 그리고 Packaged tasks가 있었죠. **동기화 문제에 어떻게 접근할 것인가**도 다루었습니다.  입력에 따라서만 결과가 나오는 함수형 프로그래밍이나, 스레드간 통신이 비동기 메세징으로 이루어지는 메세지 전달이 있었죠.
 
 많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들입니다.
+
