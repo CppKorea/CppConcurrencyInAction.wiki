@@ -30,7 +30,96 @@ Chapter 03, Sharing data between threads
     - 결과가 무엇이든간에 병렬 코드의 가장 흔한 버그는 바로 *race condition* 입니다.
 
 ### 3.1.1. Race conditions
+- 병행처리에서 *Race Condition*(경쟁조건)은 2개 이상의 각각 명령을 수행 중인 쓰레드에서 명령실행의 상대적인 순서에 의해 언제든지 발생할 수 있는 결과입니다.
+	- 병행처리에 대해 이야기 할 때, *Race Condition*이란 용어는 보통 문제가 발생되는 *Race Condition*을 의미합니다.
+	- *Race Condition* 중에서는 문제를 발생하지 않는 것도 있습니다.
+	- C++ 표준에서는 *Data Race*라는 용어를 정의하는데, 이는 하나의 객체를 병행 처리를 하는 과정에서 발생하는 경우의 *Race Condition*을 이야기 합니다.
+- 문제 있는 *Race Condition* 은 2개 이상의 구분되는 데이터를 수정을 요구하는 명령을 끝낼 때 대표적으로 발생합니다.
+	- 위 그림 3.1의 예제처럼 두 Link Pointer가 예시가 됩니다.
+	- 왜냐하면 명령은 반드시 데이터의 두부분을 접근해야 하고, 이는 반드시 분리된 명령에ㅔ서 수정되어야 하며, 다른 쓰레드는 그들 중 오직 하나의 명령어가 완료되었을 때만 자료구조에 접근할 수 있기 때문입니다.
+	- 만약 수정들이 연속적인 CPU명령어에서 일어난다면, 실행 중에 문제를 찾는 경우는 매우 적을것이고, 심지어 자료구조는 다른 쓰레드에 의해 병행적으로 접근될 것입니다.
+	- 시스템의 부하가 증가하면, 명령을 실행하는 횟수도 증가할 것이고, 문제가 있는 명령 순서의 발생도 또한 증가할 것입니다.
+- 이는 대부분 피할 수 없는 문제이고, 이러한 문제들은 대부분 좋지 않는 시간대에 나타나곤 합니다.
+	- 보통 *Race Condition*은 시간에 민감하기 때문에, 디버깅 동안에는 완전히 안보이는 경우도 있습니다.
+	- 이는 디버거가 프로그램 실행 시간에 영향을 미치기 때문입니다. 아주 약간이라도.
+- 만약 당신이 멀티쓰레드 프로그램을 작성하고 있다면, *Race Condition*은 쉽게 당신의 삶을 파멸 시킬 수 있습니다.
+	- 병행처리를 사용하는 소프트웨어를 만드는 복잡함을 가장 잘 다루는 법 중 하나는 문제있는 *Race Condition*를 피하는 것입니다.
+	
+### 3.1.2 Avoiding problematic race conditions
+- 문제 있는 *Race Condition*을 다룰 수 있는 몇가지 방법이 있습니다.
+	- 가장 간단한 옵션은 자료구조에 보호 메커니즘을 추가하여, 오직 그 데이터를 수정하고 있는 쓰레드만 invariants가 붕괴된 중간단계의 상태를 볼 수 있게 하는 것입니다.
+		- 해당 자료구조에 접근하고자 하는 다른 쓰레드의 관점에서 보면, 이러한 변경들은 시작되지 않았거나, 완료된 것처럼 보입니다.  
+		- C++ 표준 라이브러리는 이러한 몇가지 메커니즘을 제공하며, 이번 챕터에서 설명할 것입니다.
+	- 다른 옵션으로는 각각 invariants를 보존하고 있는 나눌 수 없는 일련의 변화로 수정이 되기 위해 자료구조의 디자인과 invariants를 변경하는 것입니다.
+		- 이는 일반적으로 *lock-free programming*이라 불리며, 옿은 결과를 얻기는 어렵습니다.
+		- 만약 이 레벨에서 일하고 있다면, 메모리 모델의 미묘한 차이와 쓰레드들이 잠재적으로 볼 수 있는 값들의 집합의 indetfying의 복잡함을 얻을 수 있을 것입니다.
+		- 메모리 모델은 5장에서 다룰 것이며, lock-free programming은 7장에서 논의하겠습니다.
+	- *Race Condition*을 다루는 다른 방법으로는 자료 구조의 갱신을 데이터베이스에서 수행하는 *transaction*처럼 다루는 것입니다.   
+		- 요구된 일련의 데이터 수정들과 읽기는 transaction log에 저장되어 있고, 한 단계에 commit 됩니다.
+		- 만약 다른 쓰레드에 의해 자료 구조가 수정이 되어서 commit이 수행될 수 없으면, transaction은 재시작하게 됩니다.
+		- 이를 *software transaction memory (STM)*이라고 부르고, 현재까지 활발히 연구되고 있는 분야 중 하나입니다.
+		- 이 책에서는 이를 다루진 않습니다. 왜냐면 C++에서는 STM을 직접 지원하지 않기 때문입니다.
+		- 그러나 사적으로(privately) 무언가를 하고 한 단계에 commit하는 기본적인 아이디어는 내가 후에 다시 돌아올 것이다라는 것입니다.
+	- C++ 표준에서 제공하는 가장 기본적인 공유데이터 보호 메커니즘은 *mutex*입니다. 우리는 이것을 가장 처음으로 다룰 것입니다.
+	
+## 3.2 Protecting shared data with mutexes
+- 당신이 앞 섹션에서 보았던 linked list처럼 공유된 자료구조를 가지고 있고, 이것을 *Race Condition*과 계속해서 일어나는 잠재적인 *broken invariants*로부터 보호하고 싶다고 가정합시다.
+- 그럼 만약 어떤 쓰레드들 중 하나가 코드를 실행하고 있고, 다른 쓸데드들은 첫번 째 쓰레드가 끝날 때까지 접근을 시도하는 *mutually exclusive(상호 배제)* 처럼 자료 구조에 접근하는 코드의 모든 부분에 표시할 수 있다면 좋지 않을까요?
+	- 이것은 수정을 하고 있는 쓰레드를 제외하고는 쓰레드가 broken invariant를 보는 것은 실질적으로 불가능하게 합니다.
+	- 근데, *mutex (mut*ual *ex*clusion)이라고 하는 Synchronization primitive(동기화 도구?)를 사용하면, 이것을 가능하게 할 수 있습니다.
+	- 공유 데이터를 접근하기 전에, 해당 데이터와 연관된 mutex에 lock을 걸고, 처리가 끝났으면 mutex의 lock을 해제합니다.
+	- 쓰레드 라이브러리는 이를 보장하고, 한 쓰레드가 특정 mutex에 lock을 걸었으면, 다른 쓰레드들은 해당 데이터에 lock을 걸었던 쓰레드가 unlock할 때 까지 lock을 하려고 시도할 것입니다.
+	- 이는 모든 쓰레드가 어떤 broken invariants 없이 공유 데이터의 모순이 없음을 볼 수 있게 보장합니다.
+ - Mutex는 보통 C++에서 자료 보호 메커니즘으로 사용되지만, 특별한 해결책은 아닙니다.
+ 	- 올바른 데이터를 보호하는 코드를 구조화 하는 것(3.2.2 절), 인터페이스에서 고유한 Race Condition을 회피하는 것(3.2.3 절)은 매우 중요합니다.
+	- Mutex는 또한 *deadlock(교착상태)* 형성(3.2.4 절), 그리고 너무 많거나 너무 적은 데이터를 보호하는 것(3.2.8 절) 처럼 자기 자신이 문제가 될 수 있습니다.
 
+### 3.2.1 Using mutexes in C++
+- C++에서 ```std::mutex```를 이용하면 mutex를 만들 수 있습니다. 
+	- ```lock()``` 함수를 이용해서 mutex에 lock을 걸 수 있고, ```unlock()```을 이용해 lock을 해제할 수 있습니다.
+		- 그러나 보통 member 함수를 직접 호출하여 사용하는 것은 추천하진 않습니다. 왜냐하면 이는 예외에 기인한 코드를 포함한 함수 바깥에 있는 모든 코드 경로에 ```unlock()```을 불러야 하는 것을 기억해야 함을 의미하기 때문입니다.
+		- 대신에, 표준 C++ 라이브러리는 [RAII idiom](https://en.wikipedia.org/wiki/Resource_Acquisition_Is_Initialization "Wikipedia RAII")을 위한 mutex를 구현해놓은 ```std::lock_guard``` 클래스 템플릿을 제공하며, 이것은 생성자로 mutex에 lock을 걸 수 있고, 소멸자로 unlock을 할 수 있습니다.
+		- 이를 통해, lock이 걸린 mutex는 항상 정확하게 unlock이 됨을 보장할 수 있습니다.
+	- 다음의 리스트는 ```std::lock_guard``` 사이에서 '''std::mutex```를 사용하면서 여러개의 쓰레드가 접근하는 리스트를 어떻게 보호하는지를 보여줍니다.
+
+#### Listing 3.1 Protecting a list with a mutex
+```
+#include <list>
+#include <mutex>
+#include <algorithm>
+
+std::list<int> some_list;
+std::mutex som_mutex;
+
+void add_to_list(int new_value)
+{
+	std::lock_guard<std::mutex> guard(some_mutex);
+	some_list.push_back(new_value);
+}
+bool list_contains(int value_to_find)
+{
+	std::lock_guard<std::mutex> guard(some_mutex);
+	return std::find(some_list.begin(), some_list.end(), value_to_find)
+		!= some_list.end();
+}
+```
+- ```std:::list<int> some_list``` : 전역 변수
+- ```std::mutex some_mutex```는 ```std:::list<int> some_list```를 보호하는 전역 인스턴스
+- ```add_to_list()```와 ```list_contains()```에서 ```std::lock_guard<std::mutex>```의 사용함은 이 함수들에서의 접근들은 상호배제 되었음을 의미 합니다.
+- ```list_contains()```는 절대로 ```add_to_list()```가 수정하고 있는 리스트의 일부분을 볼 수 없습니다.
+
+- 비록 이 전역변수의 사용이 적절할 때도 있지만, 대부분의 경우 전역변수로 사용하는 것 보다 class에 mutex와 보호된 데이터를 함께 그룹으로 지정하는 것이 일반적입니다.
+	- 이는 객체 지향 설계 규칙의 표준 응용입니다.
+		- 클래스에 데이터와 mutex를 넣어 서로 연관되어 있음을 명확하게 하고, 상관관계를 캡슐화를 하고 보호를 강화합니다.
+	- 이 경우, ```add_list()```와 ```list_contains()``` 는 이 클래스의 멤버 함수가 될 것이며, mutex와 보호되는 데이터는 이 클래스의 ```private``` 멤버가 될 것입니다.
+		- 이는 코드가 데이터에 접근하고 그러므로 어떤 코드가 mutex에 lock을 걸 피룡가 있는지 식별하는 것을 더 쉽게 해줍니다.
+	- 만약 이 클래스의 모든 멤버 함수가 다른 어떤 데이터 멤버에 접근하기 전에 mutex에 lock을 걸고, 사용을 다 하여 unlock을 하면, 해당 데이터는 완벽하게 모든 코드로 부터 보호됩니다.
+- 만약 한 멤버 함수가 보호된 데이터의 pointer나 reference를 리턴하면, 보호에 큰 구멍이 생기기 때문에, 멤버 함수가 오래된 방식으로 mutex에 모든 lock을 걸어도 소용이 없어집니다.
+	- *해당 pointer나 reference에 접근하는 어떠한 코드들은 mutex에 lock을 걸지 않아도 보호된 데이터에 접근(잠재적으로 수정도)할 수 있습니다.*
+	- 그러므로 mutex로 보호하는 데이터는 보호된 데이터에 접근하기 전에 mutex에 lock을 걸고, 어떠한 backdoor도 없을을 보장하기 위한 조심스러운 인터페이스 설계를 요구합니다.
+
+### 3.2.2 Structuring code for protecting shared data
+ 
 
 # =============================================
 1 차 날번역중입니다. 다시 고치겠습니다.
