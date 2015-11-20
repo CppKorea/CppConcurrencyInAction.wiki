@@ -166,6 +166,7 @@ void foo()
 	unprotected->do_something(); //Unprotected access to protected data 
 }
 ```
+
 - 이 예제에서 ```process_data``` 안에 있는 코드는 충분히 해가되지 않고, ```std::lock_guard```와 함께 보호됩니다.
 	- 그러나 사용자가 지정한 함수 ```func```는 ```foo```가 ``` 보호를 우회하기 위해 ```malicious_function```을 통과할 수 있습니다.
 	- 그 후에 ```do_something()```를 mutex의 lock 없이 부를 수 있게 됩니다.
