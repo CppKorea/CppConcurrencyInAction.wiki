@@ -119,6 +119,161 @@ bool list_contains(int value_to_find)
 	- 그러므로 mutex로 보호하는 데이터는 보호된 데이터에 접근하기 전에 mutex에 lock을 걸고, 어떠한 backdoor도 없을을 보장하기 위한 조심스러운 인터페이스 설계를 요구합니다.
 
 ### 3.2.2 Structuring code for protecting shared data
+<<<<<<< HEAD
+=======
+- 위에서 보시다시피, mutex로 데이터를 보호하는 것은 모든 멤버 함수에 ```std::lock_guard``` 객체를 때려박는 것처럼 그렇게 쉬운 작업은 아닙니다.
+	- 하나의 stray pointer와 reference 그리고 아무것도 아닌 것에 대한 보호를 포함해서요.
+- 한 레벨에서 stray pointer 또는 reference를 찾는 것은 쉽습니다. 
+	- 어떠한 멤버 함수도 보호되는 데이터의 pointer나 reference를 반환 값이나 인자로 보내지 않는이상, 해당 데이터는 안전합니다.
+- pointer나 reference를 그들의 호출자에게 전달해주지 않는 멤버 함수를 검사하는 것 뿐만 아니라 당신의 제어 하에 있지 않은 함수에 pointer나 reference를 전달하는지 검사하는 것 또한 중요합니다.
+	- 이는 매우 위험합니다. 이러한 함수들은 mutex의 보호 없이 추후에 사용될 수 있는 pointer나 reference를 저장할 수 있기 때문입니다.
+	- 특히 이와 관련된 위험들은 다음의 리스트 처럼 함수 인자나 다른 방법을 통해 실행시간에 나올 수 있습니다.    
+
+#### Listing 3.2 Accidentally passing out a reference to protected data	
+``` 
+class some_data
+{
+	int a;
+	std::string b;
+public:
+	void do_something();
+};
+
+class data_wrapper
+{
+private:
+	some_data data;
+	std::mutex m;
+public:
+	template<typename Function>
+	void process_data(Function func)
+	{
+		std::lock_guard<std::mutex> l(m);
+		func(data);	// Pass "protected" data to user-supplied function
+	}
+};
+
+some_data* unprotected;
+
+void malicious_function(some_data& protected_data)
+{
+	unprotected=&protected_data;
+}
+	
+data_wrapper x;
+
+void foo()
+{
+	x.process_data(malicious_function); // Pass in a malicious function
+	unprotected->do_something(); //Unprotected access to protected data 
+}
+```
+
+- 이 예제에서 ```process_data``` 안에 있는 코드는 충분히 해가되지 않고, ```std::lock_guard```와 함께 보호됩니다.
+	- 그러나 사용자가 지정한 함수 ```func```는 ```foo```가 ``` 보호를 우회하기 위해 ```malicious_function```을 통과할 수 있습니다.
+	- 그 후에 ```do_something()```를 mutex의 lock 없이 부를 수 있게 됩니다.
+- 근본적으로, 이 코드의 문제점은 해야 할 설정을 하지 않았다는 것입니다.
+	- 상호 배제처럼 모든 자료구조에 접근하는 코드에 표시를 해야 합니다.
+	- 이 예에서, ```foo()``` 안에 있는 ```unprotected->do_something()``` 이것을 하지 않았습니다.
+	- 불행히도, 이 문제의 부분은 C++ 쓰레드 라이브러리가 도움을 줄 수 있는 내용이 아닙니다.
+		- 따라서 프로그래머가 데이터를 보호하기 위해 올바른 mutex에 lock을 걸어야 합니다.
+- 위에서 본 것처럼, 이러한 경우들을 해결하는데 도움이 될 수 있는 가이드 라인을 따르는 것이 좋습니다.
+	- *함수로부터 반환되거나, 보이는 메모리 외부에 저장하거나, 사용자 지정 함수의 인자에 넘기는 것 등 lock의 범위 밖에 있는 보호되는 데이터의 pointer와 reference를 사용하지 말 것입니다.*
+- 비록 이 경우는 공유 데이터를 보호하기 위해 mutex를 사용할 때 발생하는 흔한 실수이지만, 잠재적인 어려움에서 잠깐 벗어난 것에 불과합니다.
+	- 다음 장에서 mutex를 보호하고 있음에도 여전히 *Race Condition*이 발생하는 경우에 대해 살펴볼 것입니다.
+	
+### 3.2.3 Spotting race conditions inherent in interfaces
+- mutex나 다른 메커니즘을 사용하여 공유 데이터를 보호하기 때문에, 따로 Race Condition에 대한 보호를 할 필요는 없습니다.
+	- 다만 여전히 적절한 데이터가 보호되고 있음을 보장해야 합니다.
+- Double linked list에 대해 다시한번 생각해봅시다.
+	- 한 쓰레드가 안전하게 node를 제거하기 위해, 세 노드에 대한 병행처리를 보장해야 할 필요가 있습니다.
+		- 삭제되는 노드와 다른 쪽에 있는 노드들까지 말이죠.
+		- 만약 각각의 노드들의 pointer 접근에 대한 보호를 했다면, mutex를 사용하지 않은 코드보다 더 나을 것이 없습니다.
+			- 왜냐면 race condition이 계속 발생하기 때문이죠.
+			- 각각의 독립적인 노드들은 독립적인 단계에서 보호가 필요한게 아니고 전제 삭제 명령에서 전체 자료구조에 필요하기 때문입니다.
+			- 이 경우에서 가장 쉬운 해결방법은 **listing 3.1** 처럼 전체 list에 대한 하나의 mutex만 가지는 것입니다.
+- list에 있는 독립적인 명령들은 안전하기 때문에, 숲 밖을 나가진 않아도 됩니다.
+	- 하지만 정말로 단순한 인터페이스임에도 불구하고 여전히 race condtion을 얻게 될 수 있습니다.
+- **listing 3.3**에서 보는 것 처럼 ```std::stack``` 컨테이너 어댑터와 같은 스택 자료구조가 있다고 가정해봅시다.
+#### Listing 3.3 The interface to the ```std::stack``` container adapter
+```
+template<typename T, typename Container=std::deque<T> >
+class stack
+{
+public:
+	explicit stack(const Container&);
+	explicit stack(Container&& = Container());
+	template <class Alloc> explicit stack(const Alloc&);
+	template <class Alloc> stack(const Container&, const Alloc&);
+	template <class Alloc> stack(Container&&, const Alloc&);
+	template <class Alloc> stack(stack&&, const Alloc&);
+	
+	bool empty() const;
+	size_t size() const;
+	T& top();
+	T const& top() const;
+	void push(T const&);
+	void push(T&&);
+	void pop();
+	void swap(stack&&);
+};
+```
+
+- 생성자와 ```swap()```는 잠시 제쳐두고,  ```std::stack```에 할 수 있는 5가지가 있습니다.
+	- ```push()```를 이용해 새로운 요소를 스택에 추가할 수 있습니다.
+	- ```pop()```을 이용해 요소를 스택에서 뺄 수 있습니다.
+	- ```top()```을 이용해 스택의 가장 맨위에 있는 요소를 읽을 수 있습니다.
+	- ```empty()```를 이용해 스택이 비었는지 확인할 수 있습니다.
+	- ```size()```를 이용해 스택에 있는 요소의 갯수가 몇갠지 파악할 수 있습니다.
+- 만약 ```top()```을 reference를 사용하는 것보다 복사된 값을 반환하기 위해 수정하고 (3.2.2절에 있는 가이드라인을 따른다면), mutex를 이용해 내부 데이터를 보호하고자 한다면,
+		- 이 인터페이스는 여전히 본질적으로 race condition을 피할 수 없게 됩니다.
+		- 이 문제는 mutex 기반의 구현에서 특별하지 않습니다. 이는 인터페이스 문제이므로, lock-free 구현에서 여전히 발생하는 race condition입니다.
+	- 여기서의 문제는 ```empty()```와 ```size()```의 결과가 의존될 수 없다는 것입니다.
+		- 비록 호출의 시간이 정확할 지라도, 그들이 반환되었어도, 다른 쓰레드들은 스택에 접근하는 것이 자유롭고
+		 정보를 얻기위해  ```empty()```나 ```size()```를 호출한 쓰레드보다 먼저 ```push()```를 이용하여 새로운 요소를 삽입하거나, ```pop```을 이용하여 스택에서 요소를 뺄 수 있습니다.
+	- 특정 부분에서 ```stack``` 인스턴스가 만약 공유되지 않는다면, 다음과 같이 ```empty()```를 호출하여 확인하는 것이 안전하고, 만약 스택이 비어있지 않다면 ```top()```을 호출합니다.
+	```
+	stack<int> s;
+	if(!s.empty())
+	{
+		int const value = s.top();
+		s.pop();
+		do_something(value);
+	}
+	```  
+	- 뿐만 아니라 싱글 쓰레드 코드에서도 안전합니다. 기대했던 것은 다음과 같습니다.
+		- 빈 스택에 ```top()```을 호출하는 것은 정의되지 않은 행동입니다. 
+		- 공유된 스택 객체에 사용할 시, *이 호출은 더이상 안전하지 않습니다.*
+		  왜냐하면 ```empty()``` 호출과 ```top()```호출 사이에 마지막 요소를 제거했던 다른 쓰레드로부터 ```pop()```이 호출될 수 있기 때문입니다.
+		- 그러므로 이는 클래식한 Race Condition이고, 스택 내용을 보호하기 위해 내부적으로 mutex를 사용하는 것은 이를 예방하지 못합니다.
+			- 이는 인터페이스의 결과이기 때문입니다.
+	- 이에 대한 해결책은 인터페이스를 바꾸는 것입니다. 그러나 어떻게 변화를 이끌찌에 대한 의문이 남아있습니다.
+		- 가장 간단한 경우로는 ```top()```이 호출 될 때 스택에 아무런 요소가 없으면 예외로 던지는 것입니다.
+		- 이것이 이 이슈에 대한 직접적인 해결책이지만, 이는 매우 귀찮은 프로그래밍을 하게 만듭니다.
+			- 심지어 ```empty()```가 ```false```를 던져주었음에도 불구하고 예외를 잡아야 할 필요가 생겼기 때문입니다.
+			- 이는 필연적으로 ```empty()``` 호출을 완전히 장황하게 만들어버립니다. 
+	- 이전의 내용을 자세히 살펴보셨다면, 또 다른 잠재적인 race condition들이 있지만 여기서는 ```top()```호출과 ```pop()``` 호출에 대해서만 살펴보도록 하겠습니다.
+		- 이전의 코드에서 두 쓰레드가 실행되고 있고, 두 쓰레드는 똑같은 스택 객체 ```s```를 가리킨다고 생각해봅시다.
+			- 이는 특별한 상황이 아닙니다. 성능을 위해 쓰레드를 사용할 때, 다른 데이터들을 같은 코드 안에서 실행하기 위해 몇개의 쓰레드를 가지는 것이 꽤 일반적입니다.
+			그리고 공유된 스택 객체는 쓰레드 사이에서 나눠진 일에 대해서는 이상적입니다.
+		- 초기에 스택이 2개의 요소를 가지고 있다고 가정해봅시다. 그럼 두 쓰레드에 있는 ```empty()``` 와 ```top()``` 사이의 명령에 대해서 걱정할 필요도, 잠재적인 실행 패턴에 대해서 고려하지 않아도 됩니다.
+			- 만약 스택이 내부적으로 mutex에 의해 보호된다면 한번에 한 쓰레드만 스택 멤버 함수를 실행시킬 수 있고, ```do_something()```이 병행 실행될 수 있는 동안 해당 호출은 보기좋게 상호배치 될 것입니다.
+			- 가능한 실행에 대한 예제는 **table 3.1**과 같습니다.
+
+#### Table 3.1 A possible ordering of operations on a stack from two threads
+![Imgur](http://i.imgur.com/2eUjedZ.png)
+			- 보시다시피 만약 이 쓰레드들만 실행되고 있다면, 스택을 수정하기 위해 ```top()```을 호출한 사이에는 아무것도 없습니다.
+				- 그래서 같은 값을 가리키게 되겠죠.
+			- 이 뿐만 아니라 ```top()```과 ```pop()```사이에서도요. 결과적으로 스택에 있는 두 값중 하나는 심지어 읽혀지지도 않고 사라질 것이고, 다른 하나는 2번 처리될 것입니다.
+			- 이는 또다른 Race Condition은 아니지만 ```empty()```/```top()``` 경쟁에서 정의되지 않은 행동보다 더 방심할 순 없는 것입니다.
+				- 실행 시점에서 잘못된 것은 명백히 아무것도 없지만, 버그의 결과는 비록 그들이 ```do_something()```이 실제로 수행하는 것에 의존할 지라도 해당 이유로부터 멀리 제거될 것입니다.
+	- 이것들은 인터페이스의 근본적인 변화를 부르며, 그 중 하나는 mutex의 보호 하에 있는 ```top()```과 ```pop()```을 결합시킨 것입니다.
+	
+
+
+# =============================================
+1 차 날번역중입니다. 다시 고치겠습니다.
+>>>>>>> 182de2c4030b50dccc63da72aa8a53d0e870503f
 
 ==========================
 ### 3.2.6 Flexible locking with std::unique_lock
