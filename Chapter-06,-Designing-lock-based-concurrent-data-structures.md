@@ -235,3 +235,79 @@ public:
 > Because all the member functions use a std::lock_guard<> to protect the data, it’s safe for any number of threads to call the stack member functions. The only member functions that aren’t safe are the constructors and destructors, but this isn’t a particular problem; the object can be constructed only once and destroyed only once. Calling member functions on an incompletely constructed object or a partially destructed object is never a good idea whether done concurrently or not. As a conse- quence, the user must ensure that other threads aren’t able to access the stack until it’s fully constructed and must ensure that all threads have ceased accessing the stack before it’s destroyed.
 
 > Although it’s safe for multiple threads to call the member functions concurrently, because of the use of locks, only one thread is ever actually doing any work in the stack data structure at a time. This serialization of threads can potentially limit the performance of an application where there’s significant contention on the stack: while a thread is waiting for the lock, it isn’t doing any useful work. Also, the stack doesn’t provide any means for waiting for an item to be added, so if a thread needs to wait, it must periodically call empty() or just call pop() and catch the empty_stack excep- tions. This makes this stack implementation a poor choice if such a scenario is required, because a waiting thread must either consume precious resources checking for data or the user must write external wait and notification code (for example, using condition variables), which might render the internal locking unnecessary and there- fore wasteful. The queue from chapter 4 shows a way of incorporating such waiting into the data structure itself using a condition variable inside the data structure, so let’s look at that next.
+
+# 6.3 더 복잡한 Lock 기반 자료구조 설계하기
+> Designing more complex lock-based data structures
+
+Stack과 Queue는 쉽다 : 인터페이스가 매우 제한적이며 특정 목적에만 집중하기 때문이다. 모든 자료구조가 간단한 것은 아니다; 대부분의 자료구조는 다양한 기능을 지원해줘야한다. 이러한 원칙을 따르면 Concurrency에 대한 더 많은 기회로 이어지게 된다. 하지만 이는 데이터를 보호하는 데에 있어 더 어려워진다. 왜냐하면 다중 접근 패턴이 생각되어져야 하기 때문이다. 실행될 수 있는 다양한 기능에 대한 정확한 특성은 동시 실행 접근을 위한 자료구조를 설계 하는데에 있어 중요하다. 이에 관련된 며가지 문제점을 보기 위해 Lookup 테이블 설계를 보도록 하자.
+
+> Stacks and queues are simple: the interface is exceedingly limited, and they’re very tightly focused on a specific purpose. Not all data structures are that simple; most data structures support a variety of operations. In principle, this can then lead to greater opportunities for concurrency, but it also makes the task of protecting the data that much harder because the multiple access patterns need to be taken into account. The precise nature of the various operations that can be performed is important when designing such data structures for concurrent access. To see some of the issues involved, let’s look at the design of a lookup table.
+
+## 6.3.1 Lock을 이용하여 Thread-safe한 Look Up 테이블 만들기
+> Writing a thread-safe lookup table using locks
+
+Look Up 테이블 또는 Dictionary는 한가지 타입(Key타입)의 값이 동일 타입 또는 다른 타입(Mapping된 타입)에 연결되도록 한다. 일반적으로 이러한 구조에 대한 의도는 코드가 주어진 Key값에 대해 연결된 값을 Query해 올 수 있도록 하기 위해서이다. C++ 표준 라이브러리에서는 이러한 기능은 이와 같은 컨테이너에서 지원된다:
+`std::map<>`, `std::multimap<>`, `std::unordered_map<>`,and `std::unordered_multimap<>`.
+
+> A lookup table or dictionary associates values of one type (the key type) with values of either the same or a different type (the mapped type). In general, the intention behind such a structure is to allow code to query the data associated with a given key. In the C++ Standard Library, this facility is provided by the associative containers: 
+std::map<>, std::multimap<>, std::unordered_map<>, and std::unordered_multimap<>.
+
+Lookup 테이블은 Stack 또는 Queue와 다른 사용 패턴을 가지고 있다. Stack 또는 Queue에 대한 대부분의 연산은 해당 자료구조를 어떤 형태로는 변화를 하게 된다; 요소를 추가하거나 제어 한다. Lookup 테이블은 아주 가끔 변하게 된다. 3.13에 있는 DNS 캐시는 `std::map<>`에 비해서 매우 축소된 언터페이스를 가진 시나리오 중 하나이다. Stack과 Queue에서 본것과 같이 표준 컨테이너의 인터페이스는 다중 Thread에서 동시적으로 접근하는 자료구조로서는 적합하지 않다. 왜냐하면 인터페이스 디자인에서 내재된 Race Conditions가 존재하기 때문이다. 그러므로 이러한 자료구조는 축소되고 변경되어야 한다.
+
+> A lookup table has a different usage pattern than a stack or a queue. Whereas almost every operation on a stack or a queue modifies it in some way, either to add an element or remove one, a lookup table might be modified rarely. The simple DNS cache in listing 3.13 is one example of such a scenario, which features a greatly reduced interface compared to `std::map<>`. As you saw with the stack and queue, the interfaces of the standard containers aren’t suitable when the data structure is to be accessed from multiple threads concurrently, because there are inherent race conditions in the interface design, so they need to be cut down and revised.
+
+concurrency 입장에서 `std::map<>`의 큰 문제는 반복자이다. 다른 Thread들이 컨테이너를 접근/변경을 할 수 있는 상황에서 반복자가 컨테이너에 대해 안전한 접근을 할 수 있게 해주어도, 이는 매우 애매한 제안이다. 반복자를 응용하는 것은 반복자가 참조하는 요소를 다른 Thread가 제거하는 것과 같은 문제점을 해결해야 한다. Thread-safe한 Lookup 테이블 인터페이스에 대해 알아보기 위해 우리는 반복자에 대해서는 건너뛸 것이다. `std::map<>`에 대해 인터페이스(그리고 표준 라이브러리의 다른 관련 컨테이너)가 반복자에 매우 의존한다면, 이를 제쳐놓고 밑에서 부터 인터페이스를 설계해 보도록 하자.
+
+> The biggest problem with the std::map<> interface from a concurrency perspective is the iterators. Although it’s possible to have an iterator that provides safe access into a container even when other threads can access (and modify) the container, this is a tricky proposition. Correctly handling iterators requires you to deal with issues such as another thread deleting the element that the iterator is referring to, which can get rather involved. For the first cut at a thread-safe lookup table interface, you’ll skip the iterators. Given that the interface to `std::map<>` (and the other associative containers in the standard library) is so heavily iterator-based, it’s probably worth setting them aside and designing the interface from the ground up.
+
+Lookup 테이블에 대해 몇가지의 기본 기능을 보도록 하자:
+* 새로운 Key/value 추가 하는것.
+* 주어진 Key에 해당하는 값을 바꾸는 것.
+* Key와 관련된 변수 제거하는 것.
+* 주어진 Key에 대해 관련된 값 구하는 것.
+컨테이너가 비어 있는지 확인하는 것, Key에 대한 모든 리스트를 가져오는것, Key/value 쌍에 대한 모든 집합을 가져오는 것과 같은 기능은 반복자 기반이지만 우용한 기능들이다.
+
+> There are only a few basic operations on a lookup table:
+* Add a new key/value pair. 
+* Change the value associated with a given key. 
+* Remove a key and its associated value.
+* Obtain the value associated with a given key if any.
+There are also a few container-wide operations that might be useful, such as a check on whether the container is empty, a snapshot of the complete list of keys, or a snapshot of the complete set of key/value pairs.
+
+레퍼런스를 반환하지 않는것, 전체 멤버 함수에 대해 Mutex Lock을 거는 것과 같이 Thread-safe한 가이드 라인들을 고수한다면, 모든 점에서 안전할 것이다; 이들은 다른 Thread로 부터 오는 변화에 대해 먼저 처리되거나 후에 처리될 것이다. Race Condition이 발생할 수 있는 제일 큰 가능성은 새로운 Key/value 쌍이 추가될때 이다; 만약 2개의 Thread가 새로운 값을 추가하게 되면, 첫번째 접근되는 요소만 추가되고, 두번째로 추가되는 요소는 추가되지 못할 것이다. 가능한 방법중 하나는 Listing3.13에서 했던 DNS캐시에 했던 것과 같이 단일 멤버 함수로 추가/합병 시키는 것이다. 인터페이스 관점에서 다른 흥미로운 점은 관련된 값을 구할때 "만약에 있다면" 점에 대한 요소이다. 하나의 옵션은 Key가 존재하지 않을때 사용자에게 "Default" 결과값을 반환하도록 하게 하는 것이다: mapped_type
+`get_value(key_type const& key, mapped_type default_value); `
+이러한 경우에는 mapped_type의 기본-생성된 인스턴스는 default_value가 명확히 제공되지 않았을 때 사용될 수 있다. 이는 mapped_type의 인스턴스 대신에 `std::pair<mapped_type, bool>`을 반환하도록 확장될 수 있다. 여기에서 bool은 변수 존재하는지 여부를 보여준다. 또 다른 옵션은 이 값을 지칭하는 스마트 포인터를 반환하는 것이다; 만약 포인터 값이 NULL이라면 반환할 값이 없는 것이다.
+
+> If you stick to the simple thread-safety guidelines such as not returning references and put a simple mutex lock around the entirety of each member function, all of these are safe; they either come before some modification from another thread or come after it. The biggest potential for a race condition is when a new key/value pair is being added; if two threads add a new value, only one will be first, and the second will therefore fail. One possibility is to combine add and change into a single member function, as you did for the DNS cache in listing 3.13. The only other interesting point from an interface perspective is the if any part of obtaining an associated value. One option is to allow the user to provide a “default” result that’s returned in the case when the key isn’t present: mapped_type get_value(key_type const& key, mapped_type default_value);
+In this case, a default-constructed instance of mapped_type could be used if the default_value wasn’t explicitly provided. This could also be extended to return a std::pair<mapped_type,bool> instead of just an instance of mapped_type, where the bool indicates whether the value was present. Another option is to return a smart pointer referring to the value; if the pointer value is NULL, there was no value to return.
+
+이미 언급했듯이 인터페이스가 정해지면,(인터페이스에 대한 Race condition)이 없다고 가정하면) Thread 안전도는 단일 Mutex을 사용하는 것과 기반이 되는 자료구조를 보호하기 위해 모든 멤버 함수에 대해 Look을 거는 것을 통해 보장이 될 수 있다. 하지만 이는 자료구조를 읽고 변경하기 위한 각각의 함수에서 제공되는 Concurrency에 대한 가능성을 낭비하게 된다. 이에 대한 하나의 옵션은 다중 읽기 Thread 또는 단일 쓰기 Thread를 지원해주는 Mutex를 사용하는 것이다. 예를 들면 Listing 3.13에서 사용된 `boost::shared_mutex`가 있다.
+
+> As already mentioned, once the interface has been decided, then (assuming no interface race conditions) the thread safety could be guaranteed by using a single mutex and a simple lock around every member function to protect the underlying data structure. However, this would squander the possibilities for concurrency provided by the separate functions for reading the data structure and modifying it. One option is to use a mutex that supports multiple reader threads or a single writer thread, such as the boost::shared_mutex used in listing 3.13. Although this would indeed improve the possibilities for concurrent access, only one thread could modify the data structure at a time. Ideally, you’d like to do better than that.
+
+### Find-Grained Locking을 위한 Map 자료구조 설계하기
+> DESIGNING A MAP DATA STRUCTURE FOR FINE-GRAINED LOCKING
+
+6.2.3장에서 이야한 Queue에서 Find-Grained Locking을 허용하기 위해서는 이미 존재하는 `std::map<>`에 대해 wrapping을 하기 보다는 자료구조의 디테일을 자세히 봐야 한다. 여러분의 Lookup 테이블과 같은 관련 컨테이너를 적용하는 데에 3가지 방법이 있다:
+* Red-Black 트리와 같은 이진트리
+* Sorted Array(정렬된 배열)
+* Hash 테이블
+
+> As with the queue discussed in section 6.2.3, in order to permit fine-grained locking you need to look carefully at the details of the data structure rather than just wrapping a preexisting container such as std::map<>. There are three common ways of implementing an associative container like your lookup table:
+* A binary tree, such as a red-black tree
+* A sorted array
+* A hash table
+
+이진 트리는 concurrency에 대해 많은 확장 가능성을 제공하지 않는다; 모든 loockup 또는 변경은 루트 노드를 접근함으로서 시작되며, 이는 Lock이 되어야 한다. 그럼에도 불구하고 이 Lock은 접근 Thread가 트리를 내려가면서 해제된다. 이는 전체 자료구조에 걸쳐 단일 Lock보다 못하다.
+
+> A binary tree doesn’t provide much scope for extending the opportunities for concurrency; every lookup or modification has to start by accessing the root node, which therefore has to be locked. Although this lock can be released as the accessing thread moves down the tree, this isn’t much better than a single lock across the whole data structure.
+
+Sorted Array은 더 심각하다. 왜냐하면 주어진 데이터가 어디에 배치될 지 알수 없기 때문이다. 그러므로 전체 배열에 대해 단일 Lock이 필요하다. 선택할 수 있는 것은 hash 테이블만 남게 된다. 고정된 수의 Bucket을 사용한다고 가정할 때, 어느 Bucket에 Key가 속하는지는 Key와 Hash 함수의 성질에 달려 있다. 이는 각각의 Bucket에 대해 별개의 Lock을 안전하게 가질 수 있다는 것이다. 다중 읽기 또는 단일 쓰기를 지원하는 Mutex를 사용하게 된다면, Bucket 수인 N배에 비례하여 Concurrency에 대해 가능성을 높일 수 있다. C++ 표준라이브러리는 `std::hash<>` 템플릿을 제공하며, 이를 위해 우리는 이 템플릿을 사용할 수 있다. 이 템플릿은 이미 int와 같은 근본적인 타입과 `std::string`과 같은 공통 라이브러리 타입에 대해서는 이미 특화가 되어 있다. 그리고 사용자는 쉽게 다른 Key 타입에 대해 특화 시킬 수 있다. 표준 비정렬 컨테이너에 대한 단서를 따르고, Hashing 하는 것과 템플릿 매개 변수를 위해 함수 객체를 사용한다면, 사용자는 `std::hash<>`를 Key 타입에 대해서 특화던가 별개의 Hash함수를 제공할 수 있다.
+
+> A sorted array is even worse, because you can’t tell in advance where in the array a given data value is going to be, so you need a single lock for the whole array. That leaves the hash table. Assuming a fixed number of buckets, which bucket a key belongs to is purely a property of the key and its hash function. This means you can safely have a separate lock per bucket. If you again use a mutex that supports multiple readers or a single writer, you increase the opportunities for concurrency N-fold, where N is the number of buckets. The downside is that you need a good hash function for the key. The C++ Standard Library provides the std::hash<> template, which you can use for this purpose. It’s already specialized for the fundamental types such as int and common library types such as std::string, and the user can easily specialize it for other key types. If you follow the lead of the standard unordered containers and take the type of the function object to use for doing the hashing as a template parameter, the user can choose whether to specialize std::hash<> for their key type or provide a separate hash function.
+
+이제 코드를 보도록 하자. Thread에 안전한 Lookup테이블은 어떻게 생겼을까? 그중 하나가 여기에 보여지고 있다.
+
+> So, let’s look at some code. What might the implementation of a thread-safe lookup table look like? One possibility is shown here.
+
+
