@@ -540,6 +540,144 @@ increase_external_count() 를 카운터 부분은 free_external_count()이다. l
 push() 연산을 시작 하였을때 다른 쓰레드는 push() 연산을 수행할수 없다. 시도하는 어떤 쓰레드는 nullptr 대신에 새로운 값을 볼것이다. 이것은 compare_exchange_strong() 를 실패하고 쓰레드 반복을 다시 수행하게 한다. 이것은 어떤것도 얻는것이 없이 CPU cycle을 소모하는 busy-wait이다. 결론적으로 이것은 lock 이다. 첫  push()는 완료되기 전까지 다른 쓰레드들은 block 된다. 그래서 이 코드는 더이상 lock free 가 아니다. 뿐만 아니라 운영체제는 뮤텍스로 락을 잡은 쓰레드가 block 되어 있으면 우선순위를 줄수 있다. 그러나 이 경우 에는 그렇게 되지 않는다. 그저 block 된 쓰레드는 첫 쓰레드가 완료되기 전까지 그저 CPU cycle만 소모하고 있다. This calls for the next trick from the lock-free bag of tricks:
 the waiting thread can help the thread that’s doing the push() 
 
+### MAKING THE QUEUE LOCK - FREE BY HELPING OUT ANOTHER THREAD
+
+이 경우 완료 되어야 할 것들을 정확히 파악해야 한다. 새로운 dummy 노드는 tail 의 next 포인터가 가리키고, tail 포인터로 갱신되어야 한다. dummy 노드에 대한 것은 모두에게 동일하다. data 를 성공적으로 push 한 쓰레드가 생성한 dummy 노드를 하용하거나 push 를 대기하고 있는 쓰레드중 하나의 dummy 노드를 사용하여도 문제가 없다. 노드의 next 포인터를 atomic 하게 만들면 포인터에 무엇을 가리키게 할때는 compare_exchange_strong() 함수를 사용할수 있다. next 포인터를 설정할때 같은 원본 노드를 아직 참조하고 있는 동안은 tail를 결정 하기 위해서 compare_exchange_weak() 반복을 할수 있다. 그렇지 않으면 누군가 갱신을 하고 시도를 멈추거나 반복을 다시 할수 있다. next 포인터를 읽기 위하여 pop()함수는 조그마한 변경이 필요하다. 다음 listing 에서 확인하자.
+
+Listing 7.20 pop() modified to allow helping on the push() side
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    struct node
+    {
+        std::atomic<T*>                data;
+        std::atomic<node_counter>      count;
+        std::atomic<counted_node_ptr>  next;                                   // <- <1>
+    };
+    
+public:
+    std::unique_ptr<T> pop()
+    {
+        counted_node_ptr old_head = head.load( std::memory_order_relaxed );
+        
+        for(;;)
+        {
+            increase_external_count( head,old_head );
+            
+            node* const ptr = old_head.ptr;
+            
+            if( ptr == tail.load().ptr )
+            {
+                return std::unique_ptr<T>();
+            }
+            counted_node_ptr next = ptr->next.load();                            // <- <2>
+            
+            if( head.compare_exchange_strong( old_head,next ) )
+            {
+                T* const res = ptr->data.exchange( nullptr );
+                free_external_counter( old_head );
+                return std::unique_ptr<T>( res );
+            }
+            
+            ptr->release_ref();
+        }
+    }
+};
+```
+
+미리 말한것 처럼 여기에서 변경은 간단하다. next 포인터는 지금 atomic 이다.<1> 그래서 읽는 연산(load) 역시 atomic 하다.<2> 이 예제에서 기본 memory_order_seq_cst_ordering 을 사용하였다. 그리고 load()에서  명시적인 호출을 생략할수 있다. counted_node_ptr 로 묵시적으로 변환이 load 를 신뢰할수 있다. 그러나 명시적 호출을 넣는것이 나중에 이디서 명시적으로 memory ordering 를 하는지 알수 있다. push() 코드는 좀더 복잡하다. 한번 확인해 보자.
+
+
+Listing 7.21 A sample push() with helping for a lock-free queue
+```c++
+template<typename T>
+class lock_free_queue
+{
+private:
+    void set_new_tail( counted_node_ptr        &old_tail,                      // <- <1>
+                       counted_node_ptr const  &new_tail)
+    {
+        node* const current_tail_ptr = old_tail.ptr;
+        
+        while( !tail.compare_exchange_weak( old_tail, 
+                                            new_tail) &&                       // <- <2> 
+                old_tail.ptr == current_tail_ptr );
+
+        if( old_tail.ptr == current_tail_ptr )                                 // <- <3>
+            free_external_counter( old_tail );                                 // <- <4>
+        else
+            current_tail_ptr->release_ref();                                   // <- <5>
+    }
+
+public:
+    void push( T new_value )
+    {
+        std::unique_ptr<T>   new_data( new T( new_value ) );
+        counted_node_ptr     new_next;
+        
+        new_next.ptr = new node;
+        new_next.external_count = 1;
+        
+        counted_node_ptr old_tail = tail.load();
+
+        for(;;)
+        {
+            increase_external_count( tail,old_tail );
+            T*    old_data = nullptr;
+            
+            if( old_tail.ptr->data.compare_exchange_strong(                     // <- <6>
+                                            old_data,
+                                            new_data.get() ) )
+            {
+                counted_node_ptr     old_next={ 0 };
+
+                if( !old_tail.ptr->next.compare_exchange_strong(               // <- <7>
+                                                 old_next,
+                                                 new_next ) )
+                {
+                    delete new_next.ptr;                                       // <- <8>
+                    new_next = old_next;                                       // <- <9>
+                }
+
+                set_new_tail( old_tail, 
+                              new_next );
+                new_data.release();
+                break;
+            }
+            else                                                               // <- <10>
+            {
+                counted_node_ptr      old_next = { 0 };
+                
+                if( old_tail.ptr->next.compare_exchange_strong(               // <- <11>
+                                               old_next,
+                                               new_next ) )
+                {
+                    old_next = new_next;                                      // <- <12>
+                    new_next.ptr = new node;                                  // <- <13>
+                }
+
+                set_new_tail( old_tail, 
+                              old_next );                                     // <- <14>
+            }
+        }
+    }
+};
+```
+
+listing 7.15 의 기본 push()와 유사하다. 그러나 여기에는 중요한 차이가 있다. data 포인터를 설정하려면<6>, 다른 쓰레드 
+If you do set the data pointer <6> ,
+you need to handle the case where another thread has helped you,
+and there’s now an else clause to do the helping <10>. 
+
+노드의 data 포인터를 설정<6>했다. 이 새로운 버젼의 push() 함수는 compare_exchange_strong() 함수를 통하여 next 포인터를 갱신한다.<7> 반복을 피하기 위하여 compare_exchange_strong() 함수를 사용한다. 만약 변경이 실패 되었으면 다른 쓰레드가 이미 next 포인터를 갱신하였다 그래서 시작할때 할당받았던 새로운 노드가 필요 없다 그래서 그것을 삭제 한다.<8> 다른 쓰레드가 설정한 next 값을 tail 갱신을 위하여 사용하여야 한다<9> 
+set_new_tail() 함수에서 실제 tail 포인터의 갱신이 이루어 진다. tail 갱신을 위하여 compare_exchange_weak 반복을 사용한다. 다른 쓰레드가 새로운 노드를 push()하고 있으면 external_count 부분이 변경 되었고 그것을 잃지 않기를 원한다. 그러나 다른 쓰레드가 이미 변경을 하였으면 그 값이 변경되지 않도록 주의해야 한다. 그렇지 않으면 큐에서 반복문을 끝난다. 이것은 나쁜 생각이다. 따라서 compare/exchange 가 실패되면 읽는 값의 ptr 부분은 같아야 한다. 반복의 끝났을때 ptr 이 같으면 tail을 성공적으로 갱신하였다. 그래서 old external counter 를 해제할수 있다. 만약 값이 다르면 다른 쓰레드가 counter 를 해제할수 있다. 그래서 이 쓰레드가 잡고 있는 single reference 를 release 한다. <5>
+ push()를 호출한 쓰레드가  반복문을 통하여 이번에 data 포인터를 설정에 실패 하면 갱신을 완료하기 위하여 성공적으로 쓰레드를 도와야 한다. 첫째, 이 쓰레드에서 할당한 새로운 노드를 next 포인터로 갱신을 시도한다.<11> 이것이 성공하면 새로운 tail 노드로 할당된 노드를 사용하고<12>, 큐에 아이템을 push()를 실직적으로 관리될것을 예측하고 다른 새로운 노드를 할당할 필요가 있다.<13> 다시 반복문을 수행하기전에 set_net_tail 호출하여 tail 노드에 설정을 시도할수 있다. 
+ push()에서 새로운 노드가 할당되고 pop()에서 삭제되기 때문에 코드의 작은 부분들에서 많은 new 와 delete 호출이 있는 것을 알아야 한다. 그러므로 메모리 할당자의 효율은 이 코드의 성능에 큰 영향을 미친다. 나쁜 할당자는 완전히 이것과 같은 lock free 콘테이너의 확장가능성 속성을 무너뜨린다. 그런 할당자의 선택과 구현은 이책의 범위에서 벗어 난다. 그러나 코드의 성능을 보다 나은 할당자의 선택 전후 성능측정을 해야 한다는것을 명심해라. 
+ 최적화된 메모리 할당의 공통적인 기술은 각 쓰레드에서 메모리 관리자를 분리하는것과 관리자에서 메모리를 반납하는것보다 노드의 재활용을 위하여 free list 를 사용한다. 충분한 예제가 있다. 대신에, 예제를 통하여 lock free 자료구조를 작성하는 몇가지 가이드 라인에 대하여 알아보자.
+
+
 # Guidelines for writing lock-free data structures
 ## Guidelines: use std::memory_order_seq_cst for prototyping
 ## Guidelines: use a lock-free memory reclamation scheme
