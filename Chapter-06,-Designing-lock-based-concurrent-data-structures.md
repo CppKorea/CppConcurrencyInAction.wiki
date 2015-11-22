@@ -236,8 +236,19 @@ public:
 
 > Although it’s safe for multiple threads to call the member functions concurrently, because of the use of locks, only one thread is ever actually doing any work in the stack data structure at a time. This serialization of threads can potentially limit the performance of an application where there’s significant contention on the stack: while a thread is waiting for the lock, it isn’t doing any useful work. Also, the stack doesn’t provide any means for waiting for an item to be added, so if a thread needs to wait, it must periodically call empty() or just call pop() and catch the empty_stack excep- tions. This makes this stack implementation a poor choice if such a scenario is required, because a waiting thread must either consume precious resources checking for data or the user must write external wait and notification code (for example, using condition variables), which might render the internal locking unnecessary and there- fore wasteful. The queue from chapter 4 shows a way of incorporating such waiting into the data structure itself using a condition variable inside the data structure, so let’s look at that next.
 
-## 6.3 더 복잡한 Lock 기반 자료구조 설계하기
+# 6.3 더 복잡한 Lock 기반 자료구조 설계하기
 > Designing more complex lock-based data structures
 
+Stack과 Queue는 쉽다 : 인터페이스가 매우 제한적이며 특정 목적에만 집중하기 때문이다. 모든 자료구조가 간단한 것은 아니다; 대부분의 자료구조는 다양한 기능을 지원해줘야한다. 이러한 원칙을 따르면 Concurrency에 대한 더 많은 기회로 이어지게 된다. 하지만 이는 데이터를 보호하는 데에 있어 더 어려워진다. 왜냐하면 다중 접근 패턴이 생각되어져야 하기 때문이다. 실행될 수 있는 다양한 기능에 대한 정확한 특성은 동시 실행 접근을 위한 자료구조를 설계 하는데에 있어 중요하다. 이에 관련된 며가지 문제점을 보기 위해 Lookup 테이블 설계를 보도록 하자.
 
+> Stacks and queues are simple: the interface is exceedingly limited, and they’re very tightly focused on a specific purpose. Not all data structures are that simple; most data structures support a variety of operations. In principle, this can then lead to greater opportunities for concurrency, but it also makes the task of protecting the data that much harder because the multiple access patterns need to be taken into account. The precise nature of the various operations that can be performed is important when designing such data structures for concurrent access. To see some of the issues involved, let’s look at the design of a lookup table.
+
+## 6.3.1 Lock을 이용하여 Thread-safe한 Look Up 테이블 만들기
+> Writing a thread-safe lookup table using locks
+
+Look Up 테이블 또는 Dictionary는 한가지 타입(Key타입)의 값이 동일 타입 또는 다른 타입(Mapping된 타입)에 연결되도록 한다. 일반적으로 이러한 구조에 대한 의도는 코드가 주어진 Key값에 대해 연결된 값을 Query해 올 수 있도록 하기 위해서이다. C++ 표준 라이브러리에서는 이러한 기능은 이와 같은 컨테이너에서 지원된다:
+`std::map<>`, 'std::multimap<>', 'std::unordered_map<>',and 'std::unordered_multimap<>'.
+
+> A lookup table or dictionary associates values of one type (the key type) with values of either the same or a different type (the mapped type). In general, the intention behind such a structure is to allow code to query the data associated with a given key. In the C++ Standard Library, this facility is provided by the associative containers: 
+std::map<>, std::multimap<>, std::unordered_map<>, and std::unordered_multimap<>.
 
