@@ -247,8 +247,27 @@ Stack과 Queue는 쉽다 : 인터페이스가 매우 제한적이며 특정 목�
 > Writing a thread-safe lookup table using locks
 
 Look Up 테이블 또는 Dictionary는 한가지 타입(Key타입)의 값이 동일 타입 또는 다른 타입(Mapping된 타입)에 연결되도록 한다. 일반적으로 이러한 구조에 대한 의도는 코드가 주어진 Key값에 대해 연결된 값을 Query해 올 수 있도록 하기 위해서이다. C++ 표준 라이브러리에서는 이러한 기능은 이와 같은 컨테이너에서 지원된다:
-`std::map<>`, 'std::multimap<>', 'std::unordered_map<>',and 'std::unordered_multimap<>'.
+`std::map<>`, `std::multimap<>`, `std::unordered_map<>`,and `std::unordered_multimap<>`.
 
 > A lookup table or dictionary associates values of one type (the key type) with values of either the same or a different type (the mapped type). In general, the intention behind such a structure is to allow code to query the data associated with a given key. In the C++ Standard Library, this facility is provided by the associative containers: 
 std::map<>, std::multimap<>, std::unordered_map<>, and std::unordered_multimap<>.
 
+Lookup 테이블은 Stack 또는 Queue와 다른 사용 패턴을 가지고 있다. Stack 또는 Queue에 대한 대부분의 연산은 해당 자료구조를 어떤 형태로는 변화를 하게 된다; 요소를 추가하거나 제어 한다. Lookup 테이블은 아주 가끔 변하게 된다. 3.13에 있는 DNS 캐시는 `std::map<>`에 비해서 매우 축소된 언터페이스를 가진 시나리오 중 하나이다. Stack과 Queue에서 본것과 같이 표준 컨테이너의 인터페이스는 다중 Thread에서 동시적으로 접근하는 자료구조로서는 적합하지 않다. 왜냐하면 인터페이스 디자인에서 내재된 Race Conditions가 존재하기 때문이다. 그러므로 이러한 자료구조는 축소되고 변경되어야 한다.
+
+> A lookup table has a different usage pattern than a stack or a queue. Whereas almost every operation on a stack or a queue modifies it in some way, either to add an element or remove one, a lookup table might be modified rarely. The simple DNS cache in listing 3.13 is one example of such a scenario, which features a greatly reduced interface compared to `std::map<>`. As you saw with the stack and queue, the interfaces of the standard containers aren’t suitable when the data structure is to be accessed from multiple threads concurrently, because there are inherent race conditions in the interface design, so they need to be cut down and revised.
+
+concurrency 입장에서 `std::map<>`의 큰 문제는 반복자이다. 다른 Thread들이 컨테이너를 접근/변경을 할 수 있는 상황에서 반복자가 컨테이너에 대해 안전한 접근을 할 수 있게 해주어도, 이는 매우 애매한 제안이다. 반복자를 응용하는 것은 반복자가 참조하는 요소를 다른 Thread가 제거하는 것과 같은 문제점을 해결해야 한다. Thread-safe한 Lookup 테이블 인터페이스에 대해 알아보기 위해 우리는 반복자에 대해서는 건너뛸 것이다. `std::map<>`에 대해 인터페이스(그리고 표준 라이브러리의 다른 관련 컨테이너)가 반복자에 매우 의존한다면, 이를 제쳐놓고 밑에서 부터 인터페이스를 설계해 보도록 하자.
+
+> The biggest problem with the std::map<> interface from a concurrency perspective is the iterators. Although it’s possible to have an iterator that provides safe access into a container even when other threads can access (and modify) the container, this is a tricky proposition. Correctly handling iterators requires you to deal with issues such as another thread deleting the element that the iterator is referring to, which can get rather involved. For the first cut at a thread-safe lookup table interface, you’ll skip the iterators. Given that the interface to `std::map<>` (and the other associative containers in the standard library) is so heavily iterator-based, it’s probably worth setting them aside and designing the interface from the ground up.
+
+Lookup 테이블에 대해 몇가지의 기본 기능을 보도록 하자:
+* 새로운 Key/value 추가 하는것.
+* 주어진 Key에 해당하는 값을 바꾸는 것.
+* Key와 관련된 변수 제거하는 것.
+* 주어진 Key에 대해 관련된 값 구하는 것.
+
+> There are only a few basic operations on a lookup table:
+* Add a new key/value pair. 
+* Change the value associated with a given key. 
+* Remove a key and its associated value.
+* Obtain the value associated with a given key if any.
