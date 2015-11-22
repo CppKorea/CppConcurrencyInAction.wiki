@@ -285,3 +285,29 @@ In this case, a default-constructed instance of mapped_type could be used if the
 
 > As already mentioned, once the interface has been decided, then (assuming no interface race conditions) the thread safety could be guaranteed by using a single mutex and a simple lock around every member function to protect the underlying data structure. However, this would squander the possibilities for concurrency provided by the separate functions for reading the data structure and modifying it. One option is to use a mutex that supports multiple reader threads or a single writer thread, such as the boost::shared_mutex used in listing 3.13. Although this would indeed improve the possibilities for concurrent access, only one thread could modify the data structure at a time. Ideally, you’d like to do better than that.
 
+### Find-Grained Locking을 위한 Map 자료구조 설계하기
+> DESIGNING A MAP DATA STRUCTURE FOR FINE-GRAINED LOCKING
+
+6.2.3장에서 이야한 Queue에서 Find-Grained Locking을 허용하기 위해서는 이미 존재하는 `std::map<>`에 대해 wrapping을 하기 보다는 자료구조의 디테일을 자세히 봐야 한다. 여러분의 Lookup 테이블과 같은 관련 컨테이너를 적용하는 데에 3가지 방법이 있다:
+* Red-Black 트리와 같은 이진트리
+* Sorted Array(정렬된 배열)
+* Hash 테이블
+
+> As with the queue discussed in section 6.2.3, in order to permit fine-grained locking you need to look carefully at the details of the data structure rather than just wrapping a preexisting container such as std::map<>. There are three common ways of implementing an associative container like your lookup table:
+* A binary tree, such as a red-black tree
+* A sorted array
+* A hash table
+
+이진 트리는 concurrency에 대해 많은 확장 가능성을 제공하지 않는다; 모든 loockup 또는 변경은 루트 노드를 접근함으로서 시작되며, 이는 Lock이 되어야 한다. 그럼에도 불구하고 이 Lock은 접근 Thread가 트리를 내려가면서 해제된다. 이는 전체 자료구조에 걸쳐 단일 Lock보다 못하다.
+
+> A binary tree doesn’t provide much scope for extending the opportunities for concurrency; every lookup or modification has to start by accessing the root node, which therefore has to be locked. Although this lock can be released as the accessing thread moves down the tree, this isn’t much better than a single lock across the whole data structure.
+
+Sorted Array은 더 심각하다. 왜냐하면 주어진 데이터가 어디에 배치될 지 알수 없기 때문이다. 그러므로 전체 배열에 대해 단일 Lock이 필요하다. 선택할 수 있는 것은 hash 테이블만 남게 된다. 고정된 수의 Bucket을 사용한다고 가정할 때, 어느 Bucket에 Key가 속하는지는 Key와 Hash 함수의 성질에 달려 있다. 이는 각각의 Bucket에 대해 별개의 Lock을 안전하게 가질 수 있다는 것이다. 다중 읽기 또는 단일 쓰기를 지원하는 Mutex를 사용하게 된다면, Bucket 수인 N배에 비례하여 Concurrency에 대해 가능성을 높일 수 있다. C++ 표준라이브러리는 `std::hash<>` 템플릿을 제공하며, 이를 위해 우리는 이 템플릿을 사용할 수 있다. 이 템플릿은 이미 int와 같은 근본적인 타입과 `std::string`과 같은 공통 라이브러리 타입에 대해서는 이미 특화가 되어 있다. 그리고 사용자는 쉽게 다른 Key 타입에 대해 특화 시킬 수 있다. 표준 비정렬 컨테이너에 대한 단서를 따르고, Hashing 하는 것과 템플릿 매개 변수를 위해 함수 객체를 사용한다면, 사용자는 `std::hash<>`를 Key 타입에 대해서 특화던가 별개의 Hash함수를 제공할 수 있다.
+
+> A sorted array is even worse, because you can’t tell in advance where in the array a given data value is going to be, so you need a single lock for the whole array. That leaves the hash table. Assuming a fixed number of buckets, which bucket a key belongs to is purely a property of the key and its hash function. This means you can safely have a separate lock per bucket. If you again use a mutex that supports multiple readers or a single writer, you increase the opportunities for concurrency N-fold, where N is the number of buckets. The downside is that you need a good hash function for the key. The C++ Standard Library provides the std::hash<> template, which you can use for this purpose. It’s already specialized for the fundamental types such as int and common library types such as std::string, and the user can easily specialize it for other key types. If you follow the lead of the standard unordered containers and take the type of the function object to use for doing the hashing as a template parameter, the user can choose whether to specialize std::hash<> for their key type or provide a separate hash function.
+
+이제 코드를 보도록 하자. Thread에 안전한 Lookup테이블은 어떻게 생겼을까? 그중 하나가 여기에 보여지고 있다.
+
+> So, let’s look at some code. What might the implementation of a thread-safe lookup table look like? One possibility is shown here.
+
+
