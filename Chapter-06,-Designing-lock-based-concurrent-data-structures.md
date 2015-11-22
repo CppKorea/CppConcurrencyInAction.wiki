@@ -265,9 +265,22 @@ Lookup 테이블에 대해 몇가지의 기본 기능을 보도록 하자:
 * 주어진 Key에 해당하는 값을 바꾸는 것.
 * Key와 관련된 변수 제거하는 것.
 * 주어진 Key에 대해 관련된 값 구하는 것.
+컨테이너가 비어 있는지 확인하는 것, Key에 대한 모든 리스트를 가져오는것, Key/value 쌍에 대한 모든 집합을 가져오는 것과 같은 기능은 반복자 기반이지만 우용한 기능들이다.
 
 > There are only a few basic operations on a lookup table:
 * Add a new key/value pair. 
 * Change the value associated with a given key. 
 * Remove a key and its associated value.
 * Obtain the value associated with a given key if any.
+There are also a few container-wide operations that might be useful, such as a check on whether the container is empty, a snapshot of the complete list of keys, or a snapshot of the complete set of key/value pairs.
+
+레퍼런스를 반환하지 않는것, 전체 멤버 함수에 대해 Mutex Lock을 거는 것과 같이 Thread-safe한 가이드 라인들을 고수한다면, 모든 점에서 안전할 것이다; 이들은 다른 Thread로 부터 오는 변화에 대해 먼저 처리되거나 후에 처리될 것이다. Race Condition이 발생할 수 있는 제일 큰 가능성은 새로운 Key/value 쌍이 추가될때 이다; 만약 2개의 Thread가 새로운 값을 추가하게 되면, 첫번째 접근되는 요소만 추가되고, 두번째로 추가되는 요소는 추가되지 못할 것이다. 가능한 방법중 하나는 Listing3.13에서 했던 DNS캐시에 했던 것과 같이 단일 멤버 함수로 추가/합병 시키는 것이다. 인터페이스 관점에서 다른 흥미로운 점은 관련된 값을 구할때 "만약에 있다면" 점에 대한 요소이다. 하나의 옵션은 Key가 존재하지 않을때 사용자에게 "Default" 결과값을 반환하도록 하게 하는 것이다: mapped_type
+`get_value(key_type const& key, mapped_type default_value); `
+이러한 경우에는 mapped_type의 기본-생성된 인스턴스는 default_value가 명확히 제공되지 않았을 때 사용될 수 있다. 이는 mapped_type의 인스턴스 대신에 `std::pair<mapped_type, bool>`을 반환하도록 확장될 수 있다. 여기에서 bool은 변수 존재하는지 여부를 보여준다. 또 다른 옵션은 이 값을 지칭하는 스마트 포인터를 반환하는 것이다; 만약 포인터 값이 NULL이라면 반환할 값이 없는 것이다.
+
+> If you stick to the simple thread-safety guidelines such as not returning references and put a simple mutex lock around the entirety of each member function, all of these are safe; they either come before some modification from another thread or come after it. The biggest potential for a race condition is when a new key/value pair is being added; if two threads add a new value, only one will be first, and the second will therefore fail. One possibility is to combine add and change into a single member function, as you did for the DNS cache in listing 3.13. The only other interesting point from an interface perspective is the if any part of obtaining an associated value. One option is to allow the user to provide a “default” result that’s returned in the case when the key isn’t present: mapped_type get_value(key_type const& key, mapped_type default_value);
+In this case, a default-constructed instance of mapped_type could be used if the default_value wasn’t explicitly provided. This could also be extended to return a std::pair<mapped_type,bool> instead of just an instance of mapped_type, where the bool indicates whether the value was present. Another option is to return a smart pointer referring to the value; if the pointer value is NULL, there was no value to return.
+
+이미 언급했듯이 인터페이스가 정해지면,(인터페이스에 대한 Race condition)이 없다고 가정하면) Thread 안전도는 단일 Mutex을 사용하는 것과 기반이 되는 자료구조를 보호하기 위해 모든 멤버 함수에 대해 Look을 거는 것을 통해 보장이 될 수 있다. 하지만 이는 자료구조를 읽고 변경하기 위한 각각의 함수에서 제공되는 Concurrency에 대한 가능성을 낭비하게 된다. 이에 대한 하나의 옵션은 다중 읽기 Thread 또는 단일 쓰기 Thread를 지원해주는 Mutex를 사용하는 것이다. 예를 들면 Listing 3.13에서 사용된 `boost::shared_mutex`가 있다.
+
+
