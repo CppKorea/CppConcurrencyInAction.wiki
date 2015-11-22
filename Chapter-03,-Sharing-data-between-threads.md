@@ -279,10 +279,10 @@ public:
 ### 3.2.6 Flexible locking with std::unique_lock
 
 - ```std::unique_lock``` 은 *invariants* 를 완화시켜 ```std::lock_guard``` 보다 조금 더 *flexibility* 한 기능을 제공합니다.
-	- ```std::unique_lock``` 인스턴스는 mutex 소유권 이전을 이용해 *invariant* 를 완화 시킵니다.
+	- ```std::unique_lock``` 인스턴스는 mutex 소유권 이전을 허용해 *invariant* 를 완화 시킵니다.
 - ```std::unique_lock``` 은 생성자에 두번째 인자로 ```std::adopt_lock``` 을 전달하면 lock 객체가 mutex 의 lock 을 관리합니다,
 그리고 두번째 인자로 ```std::defer_lock``` 을 전달할 수 있는데 이는 mutex 를 unlocked 상태로 생성합니다.  
-  - lock 을 획득하려면 ```std::unique_lock``` 객체( mutex 가 아닌 )의 ```lock()``` 을 호출하거나 '''std::unique_lock''' 객체를 '''std::lock()''' 에 인자로 전달함으로서 lock 을 획득할 수 있습니다.  
+  - lock 을 획득하려면 ```std::unique_lock``` 객체( mutex 가 아닌 )의 ```lock()``` 을 호출하거나 ```std::unique_lock``` 객체를 ```std::lock()``` 에 인자로 전달함으로서 lock 을 획득할 수 있습니다.  
 
 
 - Listing 3.6 의 ```std::lock_guard``` 와 ```std::adopt_lock``` 을 ```std::unique_lock``` 와 ```std::defer_lock``` 로 대체하면 Listing 3.9 와 같이 쉽게 쓰일 수 있습니다.
@@ -331,7 +331,7 @@ class X
 	- 따라서, 일반적으로 ```std::unique_lock``` 객체의 크기는 ```std::lock_guard``` 객체보다 크며,
 	```std::unique_lock``` 약간의 성능상 페널티가 생깁니다
 		- ```std::lock_guard``` 가 아닌 ```std::unique_lock``` 을 사용시 flag 가 적절히 갱신되어야 하기 때문입니다.
-	- 때문에 만약 ``std::lock_guard``` 가 당신의 *needs* 를 충분히 만족시킨다면,
+	- 때문에 만약 ```std::lock_guard``` 가 당신의 *needs* 를 충분히 만족시킨다면,
 	```std::lock_guard``` 를 먼저 써 보시길 권장합니다.  
 		- ```std::unique_lock``` 의 이런 추가적인 *flexibility* 를 활용할 필요가 있기 때문에, *unique_lock* 이 유용한 상황이 존재합니다.
 
@@ -340,7 +340,7 @@ class X
 
 ### 3.2.7 Transferring mutex ownership between scopes
 
-- '''std::unique_lock''' 인스턴스는 mutex 의 소유권을 인스턴스 사이에 이동을 통해 전달 가능합니다.
+- ```std::unique_lock``` 인스턴스는 mutex 의 소유권을 인스턴스 사이에 이동을 통해 전달 가능합니다.
 - 소유권 전달은 인스턴스의 리턴을 통해 자동적으로 전달되거나, 명시적으로 ```std::move()``` 함수 호출을 통해 이루어집니다.  
 	- 기본적으로 이런 소유권 전달은 source 의 종류에 따라 정해집니다.
 		1. *l-value*( 실제 값 또는 참조자 )
@@ -349,13 +349,13 @@ class X
 			- 자동적으로 소유권이 전달됩니다.
 
 
-- '''std::unique_lock''' 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
+- ```std::unique_lock``` 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
 	- 부록 A 의 섹션 A.1.1 보면 에 더 많은 move semantic 에 대해 알 수 있습니다.  
 
-- 이 '''std::unique_lock''' 의 사용 방법 중 하나는, 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다,
+- 이 ```std::unique_lock``` 의 사용 방법 중 하나는, 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다,
 그래서 호출자는 동일한 lock 의 보호아래 추가적인 작업 수행이 가능해집니다.  
 
-- 아래의 코드는 이러한 예제 중 하나입니다. '''get_lock()''' 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 '''prepare_date()''' 를 수행합니다.
+- 아래의 코드는 이러한 예제 중 하나입니다. ```get_lock()``` 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 ```prepare_date()``` 를 수행합니다.
 
 
 ```c++
@@ -375,19 +375,18 @@ void process_data()
 }
 ```
 
-- lk 는 함수안에서 *automatic* 변수로 선언되었기 때문에, 이것은 '''std:move()''' 없이 직접적으로 반환 가능합니다;
+- lk 는 함수안에서 *automatic* 변수로 선언되었기 때문에, 이것은 ```std:move()``` 없이 직접적으로 반환 가능합니다;
 	- 컴파일러는 *move constructor* 호출을 담당합니다.
 
 
-- '''process_data()''' 함수는 (2) 의 '''std::unique_lock''' 인스턴스가 소유하고 있던 소유권을 직접적으로 전달 받을 수 있습니다,
-그리고 호출되는 '''do_somthing()''' 함수는 작업 시간 동안 다른 스레드로 인해 데이터가 변질 되지 않을 것이라고 신뢰 할 수 있습니다.
+- ```process_data()``` 함수는 (2) 의 ```std::unique_lock``` 인스턴스가 소유하고 있던 소유권을 직접적으로 전달 받을 수 있습니다,
+그리고 호출되는 ```do_somthing()``` 함수는 작업 시간 동안 다른 스레드로 인해 데이터가 변질 되지 않을 것이라고 신뢰 할 수 있습니다.
 	- 전형적으로 이런 mutex 의 lock 획득 위치 선정 문제는,
-	현재 프로그램의 상태 또는 '''std::unique_lock''' 객체를 반환하는 함수의 전달 인자에 따릅니다.
+	현재 프로그램의 상태 또는 ```std::unique_lock``` 객체를 반환하는 함수의 전달 인자에 따릅니다.
 - lock의 소유권 획득에 관한 방법 중 하나는 *gateway class* 입니다.
 	- *gateway class* 는 직접적으로 lock 을 리턴하지는 않지만,
 	이 클래스의 멤버가 보호된 데이터로의 접근에 대한 lock 이 올바르다는 것을 보장합니다.
-
-- 이 케이스에서, 데이터로의 모든 접근은 이 gateway 클래스를 통합니다.
+- 이 케이스에서, 데이터로의 모든 접근은 이 *gateway class* 를 통합니다.
 	- 데이터에 접근하기를 원할 때,
 	락을 걸 수 있는 *gateway class* ( 앞선 예제에서 get_lock() 과 같은 함수 ) 의 객체를 획득 합니다.
 	그러면 *gateway* 객체의 멤버 함수를 통해 데이터에 접근할 수 있습니다.  
@@ -395,14 +394,11 @@ void process_data()
 	락을 해제하고, 다른 스레드가 보호 데이터에 접근을 할 수 있도록 해야 합니다.  
 	- 이 *gateway* 객체는 이동가능하고 ( 때문에 함수에 의해 반환 가능합니다 ),
 	이런 상황에선 lock 객체 데이터 멤버 역시 이동 가능해야 합니다.
-
-
-- std::unique_lock 은 인스턴스가 파괴되기 전에 그들의 lock 을 양도 하는 것을 허용합니다.
-	- 따라서 mutex 처럼 unlock() 멤버 함수를 이용해 할 수 있습니다.
-	- std::unique_lock 은 mutex 와 같은 기본적인 locking 과 unlocking 멤버 함수 기능을 제공합니다.
-	- 이를 제공합으로서 이것은 std::lock 과 같이 generic functions 과 같이 사용 가능합니다.
-
-- std::unique_lock 객체가 파괴되기전 lock 을 해제가 가능 하다는 건,
+- ```std::unique_lock``` 은 인스턴스가 파괴되기 전에 그들의 lock 을 양도 하는 것을 허용합니다.
+	- 따라서 mutex 처럼 ```unlock()``` 멤버 함수를 이용해 할 수 있습니다.
+	- ```std::unique_lock``` 은 mutex 와 같은 기본적인 locking 과 unlocking 멤버 함수 기능을 제공합니다.
+	- 이를 제공합으로서 이것은 ```std::lock``` 과 같이 generic functions 과 같이 사용 가능합니다.
+- ```std::unique_lock``` 객체가 파괴되기전 lock 을 해제가 가능 하다는 건,
 	특정한 코드 branch 에서 lock 이 명백하게 필요 없어 졌을 때 lock 을 선택적으로 해제할 수 있음을 의미합니다.
 	- 이것은 애플리케이션의 성능에 매우 중요한 요소가 됩니다.
 		- 필요 이상으로 lock 을 잡고 있으면, lock 을 대기하는 다른 스레드가 필요이상으로 오래 진행을 방해 받기 때문입니다.
@@ -412,9 +408,8 @@ void process_data()
 
 - lock 의 *granularity* 는 이전 섹션 3.2.3 다뤘습니다 :
 	-  lock 의 *granularity* 는 single lock 에 의해 보호되는 데이터의 양을 설명하기 위한 *hand-waving* 용어입니다.
-
 - 세밀한 lock 은 작은 양의 데이터를 보호하고, 대단위 lock 은 많은 양의 데이터를 보호합니다.
-- 대단위 lock 에 의한 데이터의 보호받음을 보장 하는것 뿐 아니라
+- 대단위 lock 의 선택에서 데이터 보호됨을 보장 하는것 뿐 아니라,
 lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 매우 중요한 이슈입니다.
 
 
@@ -438,8 +433,8 @@ lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 
 	또한 다중 스레드의 이점 역시 사라질 것 입니다.
 
 
-- std::unique_lock 는 이런 상황에 유용합니다. 왜냐하면 코드가 더이상 공유 데이터에 접근할 필요가 없을 때 unlock() 을 호출할 수 있고,
-	다시 접근이 필요할 때 코드에서 다시 lock() 을 호출할 수 있기 때문입니다.
+- ```std::unique_lock``` 는 이런 상황에 유용합니다. 왜냐하면 코드가 더이상 공유 데이터에 접근할 필요가 없을 때 ```unlock()``` 을 호출할 수 있고,
+	다시 접근이 필요할 때 코드에서 다시 ```lock()``` 을 호출할 수 있기 때문입니다.
 
 
 ```c++
@@ -455,8 +450,8 @@ void get_and_process_data()
 	write_result(data_to_process,result);
 }
 ```
-- process() 을 호출할 때 mutex 를 lock 할 필요가 없습니다.
-따라서 process() 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 process() 작업 이후 다시 (2) 에서 획득해야 합니다.  
+- ```process()``` 을 호출할 때 mutex 를 lock 할 필요가 없습니다.
+따라서 ```process()``` 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 ```process()``` 작업 이후 다시 (2) 에서 획득해야 합니다.  
 	- 만약 전체 데이터 구조를 하나의 mutex 만을 가지고 보호한다면,
 	더 많은 lock 경합이 일어날 것이고,
 	lock 유지 시간이 길어질 것 입니다.  
