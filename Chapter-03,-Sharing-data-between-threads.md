@@ -62,7 +62,8 @@ Chapter 03, Sharing data between threads
 		- 그러나 사적으로(privately) 무언가를 하고 한 단계에 commit하는 기본적인 아이디어는 내가 후에 다시 돌아올 것이다라는 것입니다.
 	- C++ 표준에서 제공하는 가장 기본적인 공유데이터 보호 메커니즘은 *mutex*입니다. 우리는 이것을 가장 처음으로 다룰 것입니다.
 
-## 3.2 Protecting shared data with mutexes
+## 3.2 Protecting shared data with mutex
+
 - 당신이 앞 섹션에서 보았던 linked list처럼 공유된 자료구조를 가지고 있고, 이것을 *Race Condition*과 계속해서 일어나는 잠재적인 *broken invariants*로부터 보호하고 싶다고 가정합시다.
 - 그럼 만약 어떤 쓰레드들 중 하나가 코드를 실행하고 있고, 다른 쓸데드들은 첫번 째 쓰레드가 끝날 때까지 접근을 시도하는 *mutually exclusive(상호 배제)* 처럼 자료 구조에 접근하는 코드의 모든 부분에 표시할 수 있다면 좋지 않을까요?
 	- 이것은 수정을 하고 있는 쓰레드를 제외하고는 쓰레드가 broken invariant를 보는 것은 실질적으로 불가능하게 합니다.
@@ -119,8 +120,7 @@ bool list_contains(int value_to_find)
 	- 그러므로 mutex로 보호하는 데이터는 보호된 데이터에 접근하기 전에 mutex에 lock을 걸고, 어떠한 backdoor도 없을을 보장하기 위한 조심스러운 인터페이스 설계를 요구합니다.
 
 ### 3.2.2 Structuring code for protecting shared data
-<<<<<<< HEAD
-=======
+
 - 위에서 보시다시피, mutex로 데이터를 보호하는 것은 모든 멤버 함수에 ```std::lock_guard``` 객체를 때려박는 것처럼 그렇게 쉬운 작업은 아닙니다.
 	- 하나의 stray pointer와 reference 그리고 아무것도 아닌 것에 대한 보호를 포함해서요.
 - 한 레벨에서 stray pointer 또는 reference를 찾는 것은 쉽습니다. 
@@ -282,6 +282,7 @@ public:
 		- 불행히도 이는 정확히 race condition을 제거하여 피하려고 하는 분할입니다.
 		- 고맙게도 대안이 있고, 이 대안은 어떠한 비용도 들지 않습니다.
 		
+
 	#### Option 1: Pass in a reference
 	- 첫번 째 선택사항은 `pop()`을 호출한 인자로서 꺼내진 값을 받기 위한 변수를 reference로 넘겨주는 것입니다.
 	```
