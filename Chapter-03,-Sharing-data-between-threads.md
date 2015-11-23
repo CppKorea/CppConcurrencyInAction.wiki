@@ -84,7 +84,7 @@ Chapter 03, Sharing data between threads
 	- 다음의 리스트는 ```std::lock_guard``` 사이에서 '''std::mutex```를 사용하면서 여러개의 쓰레드가 접근하는 리스트를 어떻게 보호하는지를 보여줍니다.
 
 #### Listing 3.1 Protecting a list with a mutex
-```
+```C++
 #include <list>
 #include <mutex>
 #include <algorithm>
@@ -130,7 +130,7 @@ bool list_contains(int value_to_find)
 	- 특히 이와 관련된 위험들은 다음의 리스트 처럼 함수 인자나 다른 방법을 통해 실행시간에 나올 수 있습니다.    
 
 #### Listing 3.2 Accidentally passing out a reference to protected data	
-``` 
+```C++
 class some_data
 {
 	int a;
@@ -197,7 +197,7 @@ void foo()
 - **listing 3.3**에서 보는 것 처럼 ```std::stack``` 컨테이너 어댑터와 같은 스택 자료구조가 있다고 가정해봅시다.
 
 #### Listing 3.3 The interface to the ```std::stack``` container adapter
-```
+```C++
 template<typename T, typename Container=std::deque<T> >
 class stack
 {
@@ -233,7 +233,7 @@ public:
 		- 비록 호출의 시간이 정확할 지라도, 그들이 반환되었어도, 다른 쓰레드들은 스택에 접근하는 것이 자유롭고
 		 정보를 얻기위해  ```empty()```나 ```size()```를 호출한 쓰레드보다 먼저 ```push()```를 이용하여 새로운 요소를 삽입하거나, ```pop```을 이용하여 스택에서 요소를 뺄 수 있습니다.
 	- 특정 부분에서 ```stack``` 인스턴스가 만약 공유되지 않는다면, 다음과 같이 ```empty()```를 호출하여 확인하는 것이 안전하고, 만약 스택이 비어있지 않다면 ```top()```을 호출합니다.
-	```
+	```C++
 	stack<int> s;
 	if(!s.empty())
 	{
@@ -287,7 +287,7 @@ public:
 
 	#### Option 1: Pass in a reference
 	- 첫번 째 선택사항은 `pop()`을 호출한 인자로서 꺼내진 값을 받기 위한 변수를 reference로 넘겨주는 것입니다.
-	```
+	```C++
 	std::vector<int> result;
 	some_stack.pop(result);
 	```
@@ -365,7 +365,7 @@ public:
 	- 다음 리스트는 `std::stack<>`에 대한 간단한 구현을 보여줍니다.
 	
 	#### Listing 3.5 A fleshed-out class definition for a thread-safe stack
-	```
+	```C++
 	#include <exception>
 	#include <memory>
 	#include <mutex>
@@ -457,7 +457,7 @@ public:
 	- 다음 리스트는 이를 단순한 swap 연산에서 어떻게 사용할지에 대해 보여줍니다.
 
 #### Listing 3.6 Using `std::lock()` and `std::lock_guard` in a swap operation
-```
+```C++
 class some_big_object;
 void swap(some_big_object& lhs, some_big_object& rhs);
 
@@ -561,7 +561,7 @@ public:
 	- 아래의 리스트는 계층화 된 mutex를 두개의 쓰레드가 사용하는 예를 보여줍니다.
 
 #### Listing 3.7 Using a lock hierarchy to prevent deadlock
-```
+```C++
 hierarchical_mutex high_level_mutex(10000);	// (1)
 hierarchical_mutex low_level_mutex(50000);	// (2)
 
@@ -622,7 +622,7 @@ void thread_b()	// (9)
 		- 이는 또한 내부적으로 교착상태 회피 알고리즘의 한 부분처럼 `std::lock()`에 의해 사용됩니다.
 
 #### Listing 3.8 A simple hierarchical mutex
-```
+```C++
 class hierarchical_mutex
 {
 	std::mutex internal_mutex;
