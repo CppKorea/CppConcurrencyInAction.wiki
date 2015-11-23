@@ -261,7 +261,7 @@ public:
 			- 가능한 실행에 대한 예제는 **table 3.1**과 같습니다.
 
 #### Table 3.1 A possible ordering of operations on a stack from two threads
-![Imgur](http://i.imgur.com/2eUjedZ.png)
+
 
 			- 보시다시피 만약 이 쓰레드들만 실행되고 있다면, 스택을 수정하기 위해 ```top()```을 호출한 사이에는 아무것도 없습니다.
 				- 그래서 같은 값을 가리키게 되겠죠.
