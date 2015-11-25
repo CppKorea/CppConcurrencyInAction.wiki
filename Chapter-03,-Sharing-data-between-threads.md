@@ -928,12 +928,8 @@ class Y
 - 이 예제에서, 비교 연산자는 멤버 함수 get_detail() (2), (3) 에서 비교될 값을 첫번째로 검색합니다.
 이 함수는 (1) lock 으로 보호되는 동안에 값을 검색합니다.
 비교 연산자는 검색한 값들을 비교합니다. (4)
-
-
-Note, however, that as well as reducing the locking periods so that only one lock is held at a time (and thus eliminating the possibility of deadlock),
-this has subtly changed the semantics of the operation compared to holding both locks together.   
-하지만 이런 semantics of the operation 의 미묘한 차이는 각자 lock 을 유지했을 때와 비교하여,
-locking 유지 시간이 줄어드는 만큼 한 순간에 오직 하나의 lock 이 유지된 다는 점을 주의해야 합니다. ( 이것은 데드락의 가능성을 줄어듭니다 )???
+- 하지만 이런 semantics of the operation 의 미묘한 차이는 각자의 lock 을 같이 유지했을 때와 비교하여,
+locking 유지 시간이 줄어드는 만큼 한 순간에 오직 하나의 lock 이 유지된다는 점을 주의해야 합니다. ( 이것은 데드락의 가능성을 줄어듭니다 )
 
 - listing 3.10 에서, 만약 연산자가 참을 반환하면, 이 시점에 포인트 값 lhs.some_detail 은 또다른 포인트 값 rhs.some_detail 이 같다는 것을 의미합니다.
 	- 이 값은 두 읽기과정 사이에서 어떤 식으로든 변경되었을 수 있습니다;
@@ -942,8 +938,7 @@ locking 유지 시간이 줄어드는 만큼 한 순간에 오직 하나의 lock
 
 
 It’s therefore important to be careful when making such changes that the semantics of the operation are not changed in a problematic fashion:   
-그러므로 이런 semantics of the operation 의 변화가 일어나는 상황에서는 조심하는게 중요합니다.
-이런 문제 유형에서는 연산자의 의미가 변하지 않는다.?????
+- 따라서 이런 *semantics of the operation* 의 변경이 있는 상황에서, *problematic fashion* 가 변하지 않는 다는 점을 주의해야 합니다. ??
 
 
 - 만약에 전체 실행 과정중에 필요한 순간에 lock 을 가지고 있지 않는다면, 교착 상태에 빠질 것입니다.
@@ -1064,7 +1059,6 @@ void foo()
 }
 ```
 
-In this example, both the std::once_flag (1) and data being initialized are namespace-scope objects, but std::call_once() can just as easily be used for lazy initialization of class members, as in the following listing.  
 이 예제에서, 초기화 되는 ```std::once_flag``` (1) 과 데이터는 네임스페이스 범위 영역 객체입니다,
 하지만 ```std::call_once``` 는 다음의 listing 에서와 같이 *Lazy* 초기화 클래스 멤버로서 쉽게 쓸 수 있습니다.
 
@@ -1113,10 +1107,7 @@ class X
 - C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제가 됩니다.
 멀티 스레드가 자신들이 처음으로 변수를 초기화 하고 있다고 믿고 있거나,
 다른 스레드가 초기화가 미쳐 끝마치기 이전에 이 것을 사용하려고 하기 때문입니다.
-
-
-In C++11 this problem is solved: the initialization is defined to happen on exactly one thread, and no other threads will proceed until that initialization is complete,   
-- C++11 에서 이런 문제를 해결 하였습니다 :
+- C++11 에서 이런 문제가 해결 되었습니다 :
   - 초기화는 정확히 한 스레드에서 일어나도록 정의하고,
   다른 어떤 스레드도 초기화가 마치기 전까지 진행할 수 없습니다.
   따라서 어떤 스레드가 초기화를 진행 할지에 대한 교착문제는 어떤 문제도 되지 않습니다.
