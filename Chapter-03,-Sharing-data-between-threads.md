@@ -123,13 +123,13 @@ bool list_contains(int value_to_find)
 
 - 위에서 보시다시피, mutex로 데이터를 보호하는 것은 모든 멤버 함수에 ```std::lock_guard``` 객체를 때려박는 것처럼 그렇게 쉬운 작업은 아닙니다.
 	- 하나의 stray pointer와 reference 그리고 아무것도 아닌 것에 대한 보호를 포함해서요.
-- 한 레벨에서 stray pointer 또는 reference를 찾는 것은 쉽습니다. 
+- 한 레벨에서 stray pointer 또는 reference를 찾는 것은 쉽습니다.
 	- 어떠한 멤버 함수도 보호되는 데이터의 pointer나 reference를 반환 값이나 인자로 보내지 않는이상, 해당 데이터는 안전합니다.
 - pointer나 reference를 그들의 호출자에게 전달해주지 않는 멤버 함수를 검사하는 것 뿐만 아니라 당신의 제어 하에 있지 않은 함수에 pointer나 reference를 전달하는지 검사하는 것 또한 중요합니다.
 	- 이는 매우 위험합니다. 이러한 함수들은 mutex의 보호 없이 추후에 사용될 수 있는 pointer나 reference를 저장할 수 있기 때문입니다.
 	- 특히 이와 관련된 위험들은 다음의 리스트 처럼 함수 인자나 다른 방법을 통해 실행시간에 나올 수 있습니다.    
 
-#### Listing 3.2 Accidentally passing out a reference to protected data	
+#### Listing 3.2 Accidentally passing out a reference to protected data
 ```C++
 class some_data
 {
@@ -159,13 +159,13 @@ void malicious_function(some_data& protected_data)
 {
 	unprotected=&protected_data;
 }
-	
+
 data_wrapper x;
 
 void foo()
 {
 	x.process_data(malicious_function); // Pass in a malicious function
-	unprotected->do_something(); //Unprotected access to protected data 
+	unprotected->do_something(); //Unprotected access to protected data
 }
 ```
 
@@ -181,7 +181,7 @@ void foo()
 	- *함수로부터 반환되거나, 보이는 메모리 외부에 저장하거나, 사용자 지정 함수의 인자에 넘기는 것 등 lock의 범위 밖에 있는 보호되는 데이터의 pointer와 reference를 사용하지 말 것입니다.*
 - 비록 이 경우는 공유 데이터를 보호하기 위해 mutex를 사용할 때 발생하는 흔한 실수이지만, 잠재적인 어려움에서 잠깐 벗어난 것에 불과합니다.
 	- 다음 장에서 mutex를 보호하고 있음에도 여전히 *Race Condition*이 발생하는 경우에 대해 살펴볼 것입니다.
-	
+
 ### 3.2.3 Spotting race conditions inherent in interfaces
 - mutex나 다른 메커니즘을 사용하여 공유 데이터를 보호하기 때문에, 따로 Race Condition에 대한 보호를 할 필요는 없습니다.
 	- 다만 여전히 적절한 데이터가 보호되고 있음을 보장해야 합니다.
@@ -208,7 +208,7 @@ public:
 	template <class Alloc> stack(const Container&, const Alloc&);
 	template <class Alloc> stack(Container&&, const Alloc&);
 	template <class Alloc> stack(stack&&, const Alloc&);
-	
+
 	bool empty() const;
 	size_t size() const;
 	T& top();
@@ -243,7 +243,7 @@ public:
 	}
 	```  
 	- 뿐만 아니라 싱글 쓰레드 코드에서도 안전합니다. 기대했던 것은 다음과 같습니다.
-		- 빈 스택에 ```top()```을 호출하는 것은 정의되지 않은 행동입니다. 
+		- 빈 스택에 ```top()```을 호출하는 것은 정의되지 않은 행동입니다.
 		- 공유된 스택 객체에 사용할 시, *이 호출은 더이상 안전하지 않습니다.*
 		  왜냐하면 ```empty()``` 호출과 ```top()```호출 사이에 마지막 요소를 제거했던 다른 쓰레드로부터 ```pop()```이 호출될 수 있기 때문입니다.
 		- 그러므로 이는 클래식한 Race Condition이고, 스택 내용을 보호하기 위해 내부적으로 mutex를 사용하는 것은 이를 예방하지 못합니다.
@@ -252,7 +252,7 @@ public:
 		- 가장 간단한 경우로는 ```top()```이 호출 될 때 스택에 아무런 요소가 없으면 예외로 던지는 것입니다.
 		- 이것이 이 이슈에 대한 직접적인 해결책이지만, 이는 매우 귀찮은 프로그래밍을 하게 만듭니다.
 			- 심지어 ```empty()```가 ```false```를 던져주었음에도 불구하고 예외를 잡아야 할 필요가 생겼기 때문입니다.
-			- 이는 필연적으로 ```empty()``` 호출을 완전히 장황하게 만들어버립니다. 
+			- 이는 필연적으로 ```empty()``` 호출을 완전히 장황하게 만들어버립니다.
 	- 이전의 내용을 자세히 살펴보셨다면, 또 다른 잠재적인 race condition들이 있지만 여기서는 ```top()```호출과 ```pop()``` 호출에 대해서만 살펴보도록 하겠습니다.
 		- 이전의 코드에서 두 쓰레드가 실행되고 있고, 두 쓰레드는 똑같은 스택 객체 ```s```를 가리킨다고 생각해봅시다.
 			- 이는 특별한 상황이 아닙니다. 성능을 위해 쓰레드를 사용할 때, 다른 데이터들을 같은 코드 안에서 실행하기 위해 몇개의 쓰레드를 가지는 것이 꽤 일반적입니다.
@@ -283,7 +283,7 @@ public:
 			- 만약 데이터를 안전하게 복사할 수 없다면 해당 데이터가 스택에 머물게 하기 위해 맨 위의 요소를 얻는 `top()`과 해당 데이터를 스택에서 제거하는 `pop()`으로요.
 		- 불행히도 이는 정확히 race condition을 제거하여 피하려고 하는 분할입니다.
 		- 고맙게도 대안이 있고, 이 대안은 어떠한 비용도 들지 않습니다.
-		
+
 
 	#### Option 1: Pass in a reference
 	- 첫번 째 선택사항은 `pop()`을 호출한 인자로서 꺼내진 값을 받기 위한 변수를 reference로 넘겨주는 것입니다.
@@ -297,7 +297,7 @@ public:
 		- 마지막으로, 저장된 형태가 할당 가능한 것을 요구합니다.
 	- 이들은 중요한 제한입니다.
 		- 많은 사용자 정의 형식은 할당을 지원하지 않지만, 이동 생성자나 복사 생성자(그러므로 값을 돌려주는 것을 할당하는) 것을 지원할지도 모릅니다.
-	
+
 	#### Opiton 2: Require a no-throw copy constructor or move constructor
 	- 만약 값에 의해 반환된 것이 예외 처리될 수 있다면, 값을 반환하는 `pop()`과 관련된 예외 안전 문제가 오직 하나 있습니다.
 		- 많은 타입은 예외 처리를 하지 않는 복사 생성자를 가지고 있고, C++ 표준에서 새로운 rvalue-reference 지원을 하여, 더 많은 타입은 비록 복사생성자가 예외처리를 하더라도 예외를 처리하지 않는 이동 생성자를 가지게 될 것입니다.
@@ -305,35 +305,35 @@ public:
 	- 비록 이는 안전하지만, 이상적이진 않습니다.
 		- 심지어 `std::is_nothrow_copy_constructible`과 `std:is_nothrow_move_constructible` 형태 특징을 싸용하여 예외처리를 하지 않는 복사생성자나 이동생성자의 존재를 컴파일 시간에 확인할 지라도, 이는 꽤 제한적입니다.
 		- 많은 예외처리를 하지만 이동생성자가 없는 복사생성자를 가지고 있는 사용자 정의 타입이 예외 처리를 할 수 없는 복사생성자와 이동생성자를 가지고 있는 것 보다 더 많습니다.
-			- 비록 이는 C++11에서 rvalue-reference에 익숙해진 프로그래머들에겐 좀 약간의 차이는 있을 수 있습니다. 
+			- 비록 이는 C++11에서 rvalue-reference에 익숙해진 프로그래머들에겐 좀 약간의 차이는 있을 수 있습니다.
 			- 이러한 타입들이 당신의 thread-safe stack에 저장될 수 없다면, 불행해질 겁니다.
-	
+
 	#### Option 3: Return a pointer to the popped item
 	- 꺼내진 아이템의 값을 돌려주는 것보다 포인터를 돌려주는 것입니다.
-		- 여기서의 이점은 예외 처리없이 자유롭게 포인터가 복사될 수 있어, Cargill의 예외 문제를 피할 수 있다는 것입니다. 
+		- 여기서의 이점은 예외 처리없이 자유롭게 포인터가 복사될 수 있어, Cargill의 예외 문제를 피할 수 있다는 것입니다.
 		- 단점은 포인터를 반환하는 것이 객체에 할당 된 메모리 관리 수단과 정수같은 단순한 타입, 단순히 값을 돌려주는 비용을 초과할 수 있는 메모리 관리의 오버헤드를 요구한다는 것입니다.
 		- 이 옵션을 사용하는 어떤 인터페이스들에겐, `std::shard_ptr`이 포인터 타입의 좋은 선택사항이 될 수 있습니다.
 			- 객체의 마지막 포인터가 파괴되면 객체는 파괴되기 때문에 메모리 누수를 피할 수 있을 뿐만 아니라, 라이브러리가 메모리 할당 스킴의 모든 컨트롤을 하고 `new`와 `delete` 연산자를 사용할 필요가 없기 때문입니다.
 			- 이는 최적화 목적에서 매우 중요할 수 있습니다.
 				- `new` 연산자와 함께 할당된 스택에 있는 각각의 객체를 요구하는 것은 보통의 non-thread-safe 버전과 비교하여 상당한 오버헤드를 부과할 수 있습니다.
-				
+
 	#### Option 4: Provide both option 1 and either option 2 or 3
 	- 제너릭 코드에서는 특히 유연성이 전혀 규정되어있지 않아야만 합니다.
 	- 만약 옵션 2나 3을 선택했으면, 상대적으로 옵션 1을 제공하는 것 보다 쉽고, 이는 코드 사용자에게 가장 적은 비용을 들이면서 가장 적절한 어떤 옵션을 선택할 것인지를 제공합니다.
-	
+
 	#### Example definition of a thread-safe stack
 	- **Listing 3.4**는 인터페이스에서 race condition이 없는 옵션 1과 3을 구현한 스택 클래스 정의를 보여주고 있습니다.
-	
+
 	#### Listing 3.4 An outline class definition for as thread-safe stack
 	```C++
 	#include <exception>
 	#include <memory> // for std::shared_ptr<>
-	
+
 	struct empty_stack: std::exception
 	{
 		const char* what() const throw();
 	};
-	
+
 	template<typename T>
 	class threadsafe_stack
 	{
@@ -341,15 +341,15 @@ public:
 		threadsafe_stack();
 		threadsafe_stack(const threadsafe_stack&);
 		// Assignment operator is deleted
-		threadsafe_stack& operator=(const threadsafe-stack&) = delete; 
-							
+		threadsafe_stack& operator=(const threadsafe-stack&) = delete;
+
 		void push(T new_value);
 		std::shared_ptr<T> pop();
 		void pop(T& value);
 		bool empty() const;
-	}; 
+	};
 	```
-	   
+
 	- `pop()`에 대한 두가지 오버로드가 있고, 하나는 값을 저장한 위치에 대한 reference를 취하고 있으며, 다른 하나는 `std::shared_ptr<>`을 반환 합니다.
 	- 이는 `push()`와 `pop()`을 가지는 단순한 인터페이스입니다.
 	- 인터페이스를 쌍으로 만들면서 안전성을 최대화 할 수 있습니다.
@@ -363,19 +363,19 @@ public:
 	- 이러한 인터페이스의 단순함은 데이터에 대한 더 좋은 제어를 할 수 있게끔 합니다.
 		- 한 연산의 전체에 대한 mutex lock을 보장할 수 있습니다.
 	- 다음 리스트는 `std::stack<>`에 대한 간단한 구현을 보여줍니다.
-	
+
 	#### Listing 3.5 A fleshed-out class definition for a thread-safe stack
 	```C++
 	#include <exception>
 	#include <memory>
 	#include <mutex>
 	#include <stack>
-	
+
 	struct empty_stack: std::exception
 	{
 		const char* what() const throw();
 	};
-	
+
 	template<typename T>
 	class threadsafe_stack
 	{
@@ -390,7 +390,7 @@ public:
 			data=other.data;	// Copy performed in consturctor body
 		}
 		threadsafe_stack& opterator=(const threadsafe_stack&) = delete;
-		
+
 		void push(T new_value)
 		{
 			std::lock_guard(std::mutex> lock(m);
@@ -401,7 +401,7 @@ public:
 			std::lock_guard<std::mutex> lock(m);
 			if(data.empty()) throw empty_stack(); // Check for empty before trying to pop value
 			//Allocate return value before modifying stack
-			std::shared_ptr<T> const res(std::make_shared<T>(data.top())); 
+			std::shared_ptr<T> const res(std::make_shared<T>(data.top()));
 			data.pop();
 			return res;
 		}
@@ -419,7 +419,7 @@ public:
 		}
 	};
 	```
-	
+
 	- 이 스택 구현은 사실 *복사가능합니다.*
 		- 복사 생성자가 소스 객체안에서 mutex에 lock을 하고, 내부 스택에 복사합니다.
 		- 복사를 할 때 mutex를 잡고 있는 것을 보장하기 위해 멤버 초기화 리스트 보다 생성자 안에서 복사를 합니다.
@@ -440,7 +440,7 @@ public:
 	- 만약 주어진 연산에 2개 이상의 mutex에 lock하는 것을 마쳤다면, 거기에는 *deadlock(교착상태)*라는 숨어있는 또 다른 잠재적인 문제가 있습니다.
 		- 이는 race condition의 거의 반대입니다.
 			- 2개의 쓰레드가 처음엔 경쟁을 했지만, 각 쓰레드는 다른 쓰레드를 기다리면서 둘 다 더이상 진행을 못하게 되는 경우지요.
-	
+
 ### 3.2.4 Deadlock: the problem and a solution
 - 쓰레드가 mutex들에 있는 lock에 대해서 서로 경쟁한다고 생각해봅시다.
 	- 그럼 각 쓰레드의 쌍은 몇가지 연산을 수행하기 위해 mutex 쌍에 대한 lock을 필요로 할 것이고, 하나의 mutex를 가지고 있는 각 쓰레드는 다른 쓰레드를 기다리게 됩니다.
@@ -468,14 +468,14 @@ private:
 	std::mutex m;
 public:
 	X(some_big_object const& sd):some_detail(sd){}
-	
+
 	friend void swap(X& lhs, X& rhs)
 	{
 		if (&lhs==&rhs)
 			return;
 		std::lock(lhs.m, rhs.m); // (1)
 		std::lock_guard<std::mutex> lock_a(lhs.m, std::adopt_lock); // (2)
-		std::lock_guard<std::mutex> lock_b(rhs.m, std::adopt_lock); // (3) 
+		std::lock_guard<std::mutex> lock_b(rhs.m, std::adopt_lock); // (3)
 		swap(lhs.some_detail, rhs.some_detail);
 	}
 };
@@ -488,7 +488,7 @@ public:
 - 이는 mutex가 보호 연산이 예외처리 된 일반적인 경우에서 정확하게 함수에서 unlock되었음을 보장합니다.
 	- 이는 또한 간단한 반환을 허용합니다.
 - 또 이는 `std::lock`이 예외 처리할 수 있는 호출 내부에서 lhs.m이나 rhs.m에 lock을 하는 것에 주목할 필요가 없습니다.
-	- 이 경우에는 예외가 `std::lock`에 의해 전달됩니다. 
+	- 이 경우에는 예외가 `std::lock`에 의해 전달됩니다.
 - 만약 `std::lock`이 성공적으로 하나의 mutex의 lock을 얻었으면 다른 mutex의 lock을 얻으려고 시도할 때 마다 예외처리가 된다면, 이 첫번째 lock은 자동적으로 해제됩니다.
 	- `std::lock`은 mutex들에 lock을 걸 때 전부 아니면 아무것도 아닌 방식을 제공합니다.
 - 비록 `std::lock이 두개 이상의 lock을 함께 얻을 경우에서 교착상태를 피할 수 있도록 도움을 줄 지라도, 그들이 각각 얻어졌을 때는 도움을 주지 않습니다.
@@ -538,7 +538,7 @@ public:
 	- 3.1절의 linked list 예제로 돌아가서, 리스트를 보호할 수 있는 하나는 노드 당 mutex를 하나씩 가지는 것임을 볼 수 있을 것입니다.
 	- 그리고나서 리스트에 접근하기 위해서, 쓰레드는 반드시 그들이 접근하고자 하는 모든 노드에 lock을 얻어야만 합니다.
 	- 아이템을 삭제하기 위한 쓰레드는, 세개의 노드에 lock을 얻어야만 합니다.
-		- 앞에서 보았던 수정하는 방법처럼 삭제되는 노드와 양 사이드에 있는 노드를 세개를 얻어야합니다. 
+		- 앞에서 보았던 수정하는 방법처럼 삭제되는 노드와 양 사이드에 있는 노드를 세개를 얻어야합니다.
 		- 마찬가지로 리스트를 순회하기 위해서 동시에 수정되지 않은 다음 포인터를 보장하기 위해서 반드시 다음 순서에 있는 lock을 얻는동안 현재 노드의 lock을 유지해야합니다.
 		-  한번 다음 노드의 lock을 얻으면, 첫 번째 lock은 더이상 필요하지 않기 때문에 해제됩니다.
 	- 이 hand-over-hand lock 스타일은 다중 쓰레드가 다른 노드가 각각 접근하도로 제공된 리스트에 접근하는 것을 허용합니다.
@@ -629,7 +629,7 @@ class hierarchical_mutex
 	unsigned long const hierarchy_value;
 	unsigned long previous_hierarchy_value;
 	static thread_local unsigned long this_thread_hierarchy_vale;	// (1)
-	
+
 	void check_for_hierarchy_violation()
 	{
 		if(this_thread_hierarchy_value <= hierarchy_value)	// (2)
@@ -647,7 +647,7 @@ public:
 		hierarchy_value(value),
 		previous_hierarchy_value(0)
 	{}
-	
+
 	void lock()
 	{
 		check_for_hierarchy_violation();
@@ -703,25 +703,20 @@ thread_local unsigned long
 - 교착상태를 피하는 코드를 설계했다면, `std::lock()`과 `std::lock_guard`는 대부분의 단순한 lock의 경우를 다루지만, 떄때로는 더 유연함도 요구됩니다.
 - 그러한 경우에는 표준 라이브러리가 `std::unique_lock` 템플릿을 제공합니다.
 	- `std::lock_guard`처럼, 이 클레스 템플릿은 mutex타입을 파라미터화 하였고, 같은 RAII-style lock 관리 기법을 좀 더 유연하게 `std::lock_guard`처럼 제공합니다.     	 
-	 
-# =============================================
-1 차 날번역중입니다. 다시 고치겠습니다.
->>>>>>> 182de2c4030b50dccc63da72aa8a53d0e870503f
 
-==========================
+
 ### 3.2.6 Flexible locking with std::unique_lock
 
 - ```std::unique_lock``` 은 *invariants* 를 완화시켜 ```std::lock_guard``` 보다 조금 더 *flexibility* 한 기능을 제공합니다.
 	- ```std::unique_lock``` 인스턴스는 mutex 소유권 이전을 허용해 *invariant* 를 완화 시킵니다.
-- ```std::unique_lock``` 은 생성자에 두번째 인자로 ```std::adopt_lock``` 을 전달하면 lock 객체가 mutex 의 lock 을 관리합니다,
-그리고 두번째 인자로 ```std::defer_lock``` 을 전달할 수 있는데 이는 mutex 를 unlocked 상태로 생성합니다.  
+- ```std::unique_lock``` 생성자에 두번째 인자로 ```std::adopt_lock``` 을 전달하면 lock 객체가 mutex 의 lock 을 관리합니다,
+- ```std::unique_lock``` 생성자에 두번째 인자로  ```std::defer_lock``` 을 전달하면 이는 mutex 를 unlocked 상태로 생성합니다.  
   - lock 을 획득하려면 ```std::unique_lock``` 객체( mutex 가 아닌 )의 ```lock()``` 을 호출하거나 ```std::unique_lock``` 객체를 ```std::lock()``` 에 인자로 전달함으로서 lock 을 획득할 수 있습니다.  
 
 
 - Listing 3.6 의 ```std::lock_guard``` 와 ```std::adopt_lock``` 을 ```std::unique_lock``` 와 ```std::defer_lock``` 로 대체하면 Listing 3.9 와 같이 쉽게 쓰일 수 있습니다.
   - 이 두 코드는 같은 라인수를 가며, 본질적으로 동일합니다
-- ```std::unique_lock``` 은 ```std::lock_guard``` 보다 더 많은 공간을 필요로 하고 부분적으로 보다 느립니다.
-  - ```std::unique_lock``` 인스턴스는 mutex 의 소유권 정보를 저장하고, 업데이트 해야 합니다.
+- ```std::unique_lock``` 은 mutex 의 소유권 정보를 저장하고 업데이트 해야하기 때문에, ```std::lock_guard``` 보다 더 많은 공간을 필요로 하고 부분적으로 보다 느립니다.
 
 
 ##### Listing 3.9 Using std::lock() and std::unique_lock in a swap operation
@@ -757,13 +752,11 @@ class X
 	```std::unique_lock``` 인스턴스 내부의 flag 를 바로 갱신합니다.
 		- flag 는 현재 인스턴스의 mutex 소유 여부를 나타냅니다.
 		- flag 는 소멸자에서 올바르게 ```unlock()``` 이 호출되는 것을 보장하기 위해 필수적입니다.  
-	- 만약 인스턴스가 mutex 를 소유한다면, 소멸자는 ```unlcok()``` 을 반드시 호출해야 하고,
-	만약 인스턴스가 mutex 를 소유하지 않으면, ```unlock()``` 을 호출해서는 안됩니다.
+      - 만약 인스턴스가 mutex 를 소유한다면, 소멸자는 ```unlcok()``` 을 반드시 호출해야 하고,
+      만약 인스턴스가 mutex 를 소유하지 않으면, ```unlock()``` 을 호출해서는 안됩니다.
 		- flag 는 ```owns_lock()``` 멤버 함수를 호출하여 조회할 수 있습니다.
-		- flag 는 어딘가에 저장되어집니다.
-	- 따라서, 일반적으로 ```std::unique_lock``` 객체의 크기는 ```std::lock_guard``` 객체보다 크며,
-	```std::unique_lock``` 약간의 성능상 페널티가 생깁니다
-		- ```std::lock_guard``` 가 아닌 ```std::unique_lock``` 을 사용시 flag 가 적절히 갱신되어야 하기 때문입니다.
+		- flag 정보는 저장되어 집니다.
+	- 이 flag 정보를 저장하고 갱신해야 하기 때문에, 일반적으로 ```std::unique_lock``` 객체의 크기는 ```std::lock_guard``` 객체보다 크며, 약간의 성능상 페널티가 생깁니다
 	- 때문에 만약 ```std::lock_guard``` 가 당신의 *needs* 를 충분히 만족시킨다면,
 	```std::lock_guard``` 를 먼저 써 보시길 권장합니다.  
 		- ```std::unique_lock``` 의 이런 추가적인 *flexibility* 를 활용할 필요가 있기 때문에, *unique_lock* 이 유용한 상황이 존재합니다.
@@ -776,17 +769,14 @@ class X
 - ```std::unique_lock``` 인스턴스는 mutex 의 소유권을 인스턴스 사이에 이동을 통해 전달 가능합니다.
 - 소유권 전달은 인스턴스의 리턴을 통해 자동적으로 전달되거나, 명시적으로 ```std::move()``` 함수 호출을 통해 이루어집니다.  
 	- 기본적으로 이런 소유권 전달은 source 의 종류에 따라 정해집니다.
-		1. *l-value*( 실제 값 또는 참조자 )
+		1. *lvalue*( 실제 값 또는 참조자 )
 			- 변수로부터 소유권이 의도치 않게 전달 되는 것을 피하기 위해 명시적으로 소유권을 전달해야 합니다.
-		2. *r-value*( 임시적인 값의 한종류 )
+		2. *rvalue*( 임시적인 값의 한종류 )
 			- 자동적으로 소유권이 전달됩니다.
-
-
 - ```std::unique_lock``` 은 이동가능하지만 복사 불가능한 타입 중 하나입니다.   
 	- 부록 A 의 섹션 A.1.1 보면 에 더 많은 move semantic 에 대해 알 수 있습니다.  
+- 이 ```std::unique_lock``` 은 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하여, 호출자는 동일한 lock 의 보호아래 추가적인 작업 수행이 가능해집니다.  
 
-- 이 ```std::unique_lock``` 의 사용 방법 중 하나는, 함수가 mutex 에 대한 lock 과 호출자에 대한 lock 의 소유권 이전을 허용하는 것 입니다,
-그래서 호출자는 동일한 lock 의 보호아래 추가적인 작업 수행이 가능해집니다.  
 
 - 아래의 코드는 이러한 예제 중 하나입니다. ```get_lock()``` 함수는 mutex 의 lock 을 획득 하고 호출자에게 lock 을 반환하기 전에 ```prepare_date()``` 를 수행합니다.
 
@@ -815,7 +805,7 @@ void process_data()
 - ```process_data()``` 함수는 (2) 의 ```std::unique_lock``` 인스턴스가 소유하고 있던 소유권을 직접적으로 전달 받을 수 있습니다,
 그리고 호출되는 ```do_somthing()``` 함수는 작업 시간 동안 다른 스레드로 인해 데이터가 변질 되지 않을 것이라고 신뢰 할 수 있습니다.
 	- 전형적으로 이런 mutex 의 lock 획득 위치 선정 문제는,
-	현재 프로그램의 상태 또는 ```std::unique_lock``` 객체를 반환하는 함수의 전달 인자에 따릅니다.
+	현재 프로그램의 상태 또는 ```std::unique_lock``` 객체를 반환하는 함수의 전달 인자에 따릅 결정됩니다.
 - lock의 소유권 획득에 관한 방법 중 하나는 *gateway class* 입니다.
 	- *gateway class* 는 직접적으로 lock 을 리턴하지는 않지만,
 	이 클래스의 멤버가 보호된 데이터로의 접근에 대한 lock 이 올바르다는 것을 보장합니다.
@@ -827,11 +817,9 @@ void process_data()
 	락을 해제하고, 다른 스레드가 보호 데이터에 접근을 할 수 있도록 해야 합니다.  
 	- 이 *gateway* 객체는 이동가능하고 ( 때문에 함수에 의해 반환 가능합니다 ),
 	이런 상황에선 lock 객체 데이터 멤버 역시 이동 가능해야 합니다.
-- ```std::unique_lock``` 은 인스턴스가 파괴되기 전에 그들의 lock 을 양도 하는 것을 허용합니다.
-	- 따라서 mutex 처럼 ```unlock()``` 멤버 함수를 이용해 할 수 있습니다.
-	- ```std::unique_lock``` 은 mutex 와 같은 기본적인 locking 과 unlocking 멤버 함수 기능을 제공합니다.
-	- 이를 제공합으로서 이것은 ```std::lock``` 과 같이 generic functions 과 같이 사용 가능합니다.
-- ```std::unique_lock``` 객체가 파괴되기전 lock 을 해제가 가능 하다는 건,
+- ```std::unique_lock``` 은 인스턴스가 파괴되기 전에 그들의 lock 을 양도 하는 것을 허용하기 때문에, mutex 처럼 ```unlock()``` 멤버 함수를 이용해 할 수 있습니다.
+	- ```std::unique_lock``` 은 mutex 와 같은 기본적인 locking 과 unlocking 멤버 함수 기능을 제공하여, ```std::lock``` 과 같이 generic functions 과 같이 사용 가능합니다.
+- ```std::unique_lock``` 객체가 파괴되기전 lock 의 해제가 가능 하다는 건,
 	특정한 코드 branch 에서 lock 이 명백하게 필요 없어 졌을 때 lock 을 선택적으로 해제할 수 있음을 의미합니다.
 	- 이것은 애플리케이션의 성능에 매우 중요한 요소가 됩니다.
 		- 필요 이상으로 lock 을 잡고 있으면, lock 을 대기하는 다른 스레드가 필요이상으로 오래 진행을 방해 받기 때문입니다.
@@ -840,10 +828,10 @@ void process_data()
 ### 3.2.8 Locking at an appropriate granularity
 
 - lock 의 *granularity* 는 이전 섹션 3.2.3 다뤘습니다 :
-	-  lock 의 *granularity* 는 single lock 에 의해 보호되는 데이터의 양을 설명하기 위한 *hand-waving* 용어입니다.
+	- lock 의 *granularity* 는 single lock 에 의해 보호되는 데이터의 양을 설명하기 위한 *hand-waving* 용어입니다.
 - 세밀한 lock 은 작은 양의 데이터를 보호하고, 대단위 lock 은 많은 양의 데이터를 보호합니다.
-- 대단위 lock 의 선택에서 데이터 보호됨을 보장 하는것 뿐 아니라,
-lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 매우 중요한 이슈입니다.
+- 대단위 lock 의 선택을 할 때에는, 데이터 보호됨을 보장 하는것 뿐 아니라,
+ lock 이 실질적으로 필요할 때만 동작하는 것을 보장하는 일 또한 매우 중요한 과제입니다.
 
 
 - 우리는 일상 생활에서 다음과 같은 매우 짜증 스러운 상황을 본 적이 있을 것 입니다.  
@@ -852,20 +840,18 @@ lock 이 실질적으로 필요할 때만 동작함을 보장 하는 것 또한 
 	또는 계산원은 계산할 준비를 이제 막 하고 있고 손님은 계산대 앞에서 지갑을 찾기 시작했습니다.
 	만약 이 때 모든 사람이 사려고 한 물건을 이미 다 준비하고,
 	적절한 지불 수단을 미리 준비한 상태에서 체크아웃을 한다면 모든 작업 진행이 더 쉬워질 것 입니다.
+
+
 - 이와 같은 일은 스레드에도 적용됩니다.  
 	- 만약 다중 스레드가 같은 자원을 기다리고 있다면 ( 계산하는 직원 ),
 	그리고 어떤 스레드가 필요 이상으로 lock 을 획득 하고 있다면,
 	이는 전체 대기 시간을 증가시킬 것 입니다. ( 당신이 계산대에 도착해서 크랜베리 소스를 찾기 전까진 기다리지 않습니다. )
-
-
 - 한가지 가능한 해결 방법은, 공유 데이터를 실제로 접근할때만 mutex 를 lock 하는 것입니다;
 	- 파일 I/O 와 같은 시간을 오래 지체하는 작업은 lock 을 획득한 상태에서 하지 말아야 합니다.
 	파일 I/O 는 전형적으로 메모리에서 같은 양의 데이터를 읽거나 쓰는 것보다 수백배 ( 또는 수천 ) 느립니다.
 	그렇기 때문에 만약 파일로의 접근을 막는게 정말로 의도한게 아니라면,
 	lock 을 획득한 채 I/O 를 수행하는 것은 다른 스레드들을 불필요한 지연을 겪게 할 것 입니다 ( 왜냐하면 다른 스레드들은 그동안 lock 을 얻기위해 대기할 것 입니다. ),
 	또한 다중 스레드의 이점 역시 사라질 것 입니다.
-
-
 - ```std::unique_lock``` 는 이런 상황에 유용합니다. 왜냐하면 코드가 더이상 공유 데이터에 접근할 필요가 없을 때 ```unlock()``` 을 호출할 수 있고,
 	다시 접근이 필요할 때 코드에서 다시 ```lock()``` 을 호출할 수 있기 때문입니다.
 
@@ -883,22 +869,22 @@ void get_and_process_data()
 	write_result(data_to_process,result);
 }
 ```
+
+
 - ```process()``` 을 호출할 때 mutex 를 lock 할 필요가 없습니다.
 따라서 ```process()``` 를 호출하기 전에 (1) lock 을 수동적으로 해제해야 하고 lock 은 ```process()``` 작업 이후 다시 (2) 에서 획득해야 합니다.  
-	- 만약 전체 데이터 구조를 하나의 mutex 만을 가지고 보호한다면,
-	더 많은 lock 경합이 일어날 것이고,
-	lock 유지 시간이 길어질 것 입니다.  
-	- more of the operation step 은 같은 mutex 에 대한 lock 을 필요로 할 것이고,
-	lock 은 더 오랜 시간 유지될 것입니다.   
+	- 만약 전체 데이터 구조를 하나의 mutex 만을 가지고 보호한다면 ( 대단위 lock ),
+	이로 인해 더 많은 lock 경합이 발생할 것이고, lock 에 대한 유지시간이 길어질 것입니다.
+  연산 수행과정이 진행될 수록, 같은 mutex 에 대한 lock 을 필요로 할 것이고,
+	이로 인해 lock 은 더 더욱 오랜 시간 유지될 것입니다.   
 	- 따라서 이런 두배의 whammy 비용은 가능한한 세밀한 locking 으로 바꿈으로서 두배의 인센티브로 작용 할 수 있습니다.
-
 
 
 - 예로 보였듯이, 적절한 *granularity locking* 이란 데이터 양에 대한 lock 뿐 아니라;
 lock 의 유지 시간과, lock 유지 동안에 어떤 작업을 할 것인가를 포함합니다.
 일반적으로, lock 은 가능한 필요한 작업을 하는데 걸리는 최소 시간만을 유지해야 합니다.
 이것을 또한 lock 이후 또 다른 lock ( 심지어 이것이 데드락에 빠지지 않는 다는 사실을 알고 있어도 ) 을 하거나,
-I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 먹는 작업은 절대적으로 필요하지 않는한 해선 안된다는 뜻입니다.
+I/O 가 끝나는 것을 기다리는 것과 같은 시간을 많이 소비하는 작업은 절대적으로 필요하지 않는한 해선 안된다는 뜻입니다.
 
 
 - Listing 3.6 과 3.9 의 교환 연산은 두개의 mutex 의 locking 을 필요로 합니다.
@@ -969,21 +955,16 @@ It’s therefore important to be careful when making such changes that the seman
 - mutex 들이 가장 일반적으로 쓰이는 방법이지만, 공유 데이터를 보호할 수 있는 유일한 방법이 아닙니다.
 이런 특정한 상황에서 좀더 적절한 보호를 제공해줄 대안들이 존재합니다.  
 	- 극단적인 케이스 중 하나는 ( 하지만 일반적으로 일어나는  ) 공유 데이터가 초기화 과정에서 동시 접근에 대한 보호가 필요하지만, 이후 명시적인 동기화는 필요하지 않는 상황입니다.
+  - 이것은 데이터가 읽기 전용으로 만들어 졌기 때문에,  그리고 동기화 이슈에 관한 가능성이 전혀 없고, 또는 보호가 필요한 부분은 데이터의 대한 작업의 일부로 암시적으로 행해지기 때문입니다.
+- 어느 경우에나, 초기화 보호를 위해서 데이터를 초기화 한 후에 mutex 를 locking 하는 것은 불필요 하며, 성능에 쓸모없는 영향을 줄 것 입니다.
+- 이것이 C++ 표준이 초기화 중 공유 데이터를 보호하기 위한 메커니즘을 제공하는 이유 입니다.
 
-
-This might be because the data is read-only once created, and so there are no possible synchronization issues, or it might be because the necessary protection is performed implicitly as part of the operations on the data.   
-이것은 데이터가 읽기 전용으로 만들어 졌기 때문에,  그리고 동기화 이슈에 관한 가능성이 전혀 없고, 또는 보호가 필요한 부분은 데이터의 대한 작업의 일부로 암시적으로 행해지기 때문입니다. ???
-
-
-In either case, locking a mutex after the data has been initialized, purely in order to protect the initialization, is unnecessary and a needless hit to performance.  
-어느 경우에나, 초기화 보호를 위해서 데이터를 초기화 한 후에 mutex 를 locking 하는 것은 불필요 하며, 성능에 쓸모없는 영향을 줄 것 입니다.
-이것이 C++ 표준이 초기화 중 공유 데이터를 보호하기 위한 메커니즘을 제공하는 이유 입니다.
 
 ### 3.3.1 Protecting shared data during initialization
 
-정말 필요하지만 생성 비용이 매우 비싼 공유 자원이 있다고 가정해 봅니다.
+- 정말 필요하지만 생성 비용이 매우 비싼 공유 자원이 있다고 가정해 봅니다.
 아마 이 자원은 데이터 베이스 연결을 열거나, 많은 메모리를 할당할 것 입니다.
-이러한 Lazy 초기화는 싱글 스레드 코드에서 일반적으로 쓰입니다.
+이러한 *Lazy* 초기화는 싱글 스레드 코드에서 일반적으로 쓰입니다.
 이는 각 연산에서 필요로 하는 자원이 있을때 이 자원이 초기화 됬는지 검사를 하고, 이것이 사용되기 전에 초기화 합니다. :
 
 
@@ -999,8 +980,8 @@ void foo()
 }
 ```
 
-만약 공유 자원이 동시 접근에서 안전하다면, 이 코드를 멀티스레드 코드로 변경할 때 보호가 필요한 부분은 오직 초기화 부분 (1) 입니다.
-하지만 다음에 나오는 listing 과 같은 naive 한 변경은 불필요하게 자원을 소비하는 스레드 직렬화를 야기 시킬 수 있습니다.
+- 만약 공유 자원이 동시 접근에서 안전하다면, 이 코드를 멀티스레드 코드로 변경할 때 보호가 필요한 부분은 오직 초기화 부분 (1) 입니다.
+하지만 다음에 나오는 listing 과 같은 *naive* 한 변경은 불필요하게 자원을 소비하는 스레드 직렬화를 야기 시킬 수 있습니다.
 이것이 스레드가 mutex 를 기다리는 이유입니다. 이는 리소스가 이미 초기화 됬는지 여부를 체크합니다.
 
 
@@ -1020,9 +1001,7 @@ void foo()
 }
 ```
 
-- 이코드는 불필요한 직렬화 문제를 보여주기 충분한 일반적인 코드 입니다.
-이는 많은 사람들이 더 나은 방법을 찾기 위해 노력하고 있는,
-locking 패턴을 두번씩 검사하게 하는 악명 높은 문제입니다
+- 이 코드는 불필요한 직렬화 문제를 보여주기 충분한 일반적인 코드 입니다. 이는 많은 사람들이 더 좋은 방법을 찾기 위해 노력하고 있는 악명 높은 문제입니다.
 	- 포인터는 (1) 에서 우선 lock 획득 없이 읽고 ( 아래 코드에 있듯이 ),
 	그리고 포인터가 NULL 일 경우만 lock 을 획득합니다.
 	- 포인터는 (2) lock 을 획득하고 다시 검사 합니다.( 두번 검사 하는 부분입니다. )
@@ -1044,43 +1023,32 @@ void undefined_behaviour_with_double_checked_locking()
 }
 ```
 
-Unfortunately, this pattern is infamous for a reason:
-it has the potential for nasty race conditions, because the read outside the lock (1) isn’t synchronized with the write done by another thread inside the lock (3) .   
+
 - 불행히도, 이런 패턴은 다음과 같은 이유로 악명이 높습니다:  
-	-  이것은 잠재적인 nasty 교착 상태입니다, 왜냐하면 lock 의 범위 밖에서 읽는 (1) 은 다른 스레드가 lock 범위 안에서 하는 작업 (3) 쓰기 로 인해 동기화에 실패합니다.
+	-  이것은 잠재적인 *nasty* 교착 상태입니다, 왜냐하면 lock 의 범위 밖에서 읽는 (1) 은 다른 스레드가 lock 범위 안에서 하는 작업 (3) 쓰기 로 인해 동기화에 실패합니다.
 	- 그 결과로 이것은 자신의 포인터 뿐만 아니라 객체의 포인터 까지 포함시키는 교착 상태를 만들고;
 	심지어 스레드가 다른 스레드로 인해 쓰인 포인터를 확인 한다 해도,
-	그것은 some_resource 의 새로 생긴 인스턴스가 아닐 것이고,
-	그 결과로 (4) do_somting() 호출 작업은 부정확한 값으로 연산을 하게 될 것입니다.
+	그것은 ```some_resource``` 의 새로 생긴 인스턴스가 아닐 것이고,
+	그 결과로 (4) ```do_somting()``` 호출 작업은 부정확한 값으로 연산을 하게 될 것입니다.
 - 이는 C++ 에서 데이터 레이스로 정의되는 교착 상태의 한 종류 중 하나입니다.
 그리고 이는 *undefined behavior* 로 지정되었습니다. 그러므로 이런 문제는 반드시 피해야 합니다.
 
 
-
-챕터 5에서는 메모리 모델에 대한 상세와, 무엇이 데이터 레이스를 구성하는 가에 대해 논의합니다.
-
-C++ 표준 위원회 또한 이를 중요한 하나의 시나리오로 보기 때문에,
-C++ 표준 라이브러리는 std::once_flag 와 std::call_once 를 제공하여 이런 상황을 조절할 수 있도록 제공합니다.
-
-
-mutex 를 lokcing 하고 명시적으로 포인터를 검사하는 것 보다,
-모든 스레드가 std::call_once 를 사용하는 것만으로도,
-the pointer will have been initialized by some thread (in a properly synchronized fashion) by the time std::call_once returns.
-가 안전하다는 것을 확신 할 수 있습니다.
-
-Use of std::call_once will typically have a lower overhead than using a mutex explicitly,
-especially when the initialization has already been done, so should be used in preference where it matches the required functionality.  
-std::call_once 의 사용은 일반적으로 명시적인 mutex 의 사용 하였을 때 보다 오버헤드가 적습니다.  
-특히 이미 초기화가 끝나, 필요한 기능과 일치할 때 오버헤드가 적습니다. ???
+- 챕터 5에서는 메모리 모델에 대한 상세와, 무엇이 데이터 레이스를 구성하는 가에 대해 논의합니다.
+- C++ 표준 위원회 또한 이를 중요한 하나의 시나리오로 보기 때문에,
+C++ 표준 라이브러리는 ```std::once_flag``` 와 ```std::call_once``` 를 제공하여 이런 상황을 조절할 수 있도록 제공합니다.
+- mutex 를 lokcing 하고 명시적으로 포인터를 검사하는 것 보다,
+모든 스레드가 ```std::call_once``` 를 사용하는 것만으로도,
+포인터가 ```std::call_once``` 이 리턴하는 쓰레드에 의해 안전하게 초기화 된다는 것을 확신 할 수 있습니다.
+- ```std::call_once``` 의 사용은 일반적으로 명시적인 mutex 의 사용 하고,
+특히 이미 초기화가 끝난 상황에서, 기능적으로 필요한 곳에 적절히 사용 되었을 때 오버헤드가 적습니다.
 
 
-다음의 예는 listing 3.11 과 같은 작업을 하지만, std::call_cone 를 이용하여 다시 작성하였습니다.
+- 다음의 예는 listing 3.11 과 같은 작업을 하지만, ```std::call_cone``` 를 이용하여 다시 작성하였습니다.
+- 이 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 함수 호출 연산자의 클래스 인스턴스로도 쉽게 수행 될 수 있습니다.
+- 인수로 함수나 조건을 받는 표준 라이브러리의 대부분 함수들과 마찬가지로,
+```std::call_once``` 는 어떠한 함수나 호출 가능한 객체 와 함께 수행합니다.
 
-In this case, the initialization is done by calling a function, but it could just as easily have been done with an instance of a class with a function call operator.   
-이 케이스에서, 초기화는 함수의 호출로 인해 끝났지만, 함수 호출 연산자의 클래스 인스턴스로도 쉽게 수행 될 수 있습니다.
-
-인수로 함수나 조건을 받는 표준 라이브러리의 대부분 함수들과 마찬가지로,
-std::call_once 는 어떠한 함수나 호출 가능한 객체 와 함께 수행합니다.
 
 ```c++
 std::shared_ptr<some_resource> resource_ptr;
@@ -1097,7 +1065,8 @@ void foo()
 ```
 
 In this example, both the std::once_flag (1) and data being initialized are namespace-scope objects, but std::call_once() can just as easily be used for lazy initialization of class members, as in the following listing.  
-이 예제에서, 초기화 되는 std::once_flag (1) 과 데이터는 네임스페이스 범위 영역 객체입니다, 하지만 std::call_once 는 다음의 listing 에서와 같이 lazy 초기화 클래스 멤버로서 쉽게 쓸 수 있습니다.
+이 예제에서, 초기화 되는 ```std::once_flag``` (1) 과 데이터는 네임스페이스 범위 영역 객체입니다,
+하지만 ```std::call_once``` 는 다음의 listing 에서와 같이 *Lazy* 초기화 클래스 멤버로서 쉽게 쓸 수 있습니다.
 
 
 ####Listing 3.12 Thread-safe lazy initialization of a class member using std::call_once
@@ -1129,40 +1098,29 @@ class X
 };
 ```
 
-- 이 예제에서, 초기화는 (1) send_data() 의 첫 호출 또는 (3) receive_data() 의 첫 호출 때 이루어 집니다.
+- 이 예제에서, 초기화는 (1) ```send_data()``` 의 첫 호출 또는 (3) ```receive_data()``` 의 첫 호출 때 이루어 집니다.
+- 데이터 초기화를 위한 멤버 함수 open_connection() 는 의 사용은, ```std::call_once``` 의 포인터 인자로 전달될 것을 요구됩니다.
+- 표준 라이브러리에서 ```std::thread``` 나 ```std::bind()``` 의 생성자와 같은 호출가능한 객체를 허용 하듯이,
+(2) ```std::call_once()``` 에 추가적인 인자로 전달하여 사용 할 수 있습니다.
+- 이것은 말할필요도 없이 ```std::mutex``` 처럼 ```std::once_flage``` 인스턴스는 복사할수도 이동할수도 없습니다.
+그렇기 때문에 이처럼 클래스 멤버로 사용하려 한다면,
+명시적으로 이러한 특별한 멤버 함수가 필요하다는 것을 정의해야 합니다.
+- 초기화 상황에서의 잠재적 교착 상태에 대한 시나리오 중 하나는 정적으로 지역 변수를 선언하는 것 입니다.
+  - 이러한 변수의 초기화는 처음 변수의 선언때만 정의되도록 제어됩니다,
+  이는 멀티 스레드 함수 호출에서 *define first* 하는 잠재적 교착 상태가 있다는 것을 뜻 합니다.
 
 
-The use of the member function open_connection() to initialize the data also requires that the this pointer be passed in.  
-데이터 초기화를 위한 멤버 함수 open_connection() 는 의 사용은 패스드 인 된 포인터를 필요로 합니다 ??
-
-Just as for other functions in the Standard Library that accept callable objects, such as the constructor for std::thread and std::bind() ,   
-표준 라이브러리에서 std::thread 나 std::bind() 의 생성자와 같은 호출가능한 객체의 접근 하는 다른 함수와 같이 ??
-
-
-이것은 (2) std::call_once() 에 추가적인 인자를 전달함으로서 이루어집니다.
-이것은 말할필요도 없이 std::mutex 처럼 std::once_flage 인스턴스는 복사할수도 이동할수도 없습니다.
-그렇기 때문에 이처럼 클래스 멤버로 사용하려 한다면, 명시적으로 이러한 특별한 멤버 함수가 필요하다는 것을 정의해야 합니다.
-
-
-초기화 상황에서의 잠재적 교착 상태에 대한 시나리오는 정적으로 지역 변수를 선언하는 것 입니다.
-
-이러한 변수의 초기화는 처음 변수의 선언때만 정의되도록 제어됩니다.
-for multiple threads calling the function, this means there’s the potential for a race condition to define first.   
-멀티 스레드에서 함수를 호출하기 위해서, ???
-
-
-C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제가 됩니다.
+- C++11 이전의 많은 컴파일러에서는, 이런 교착 상태가 실질적 문제가 됩니다.
 멀티 스레드가 자신들이 처음으로 변수를 초기화 하고 있다고 믿고 있거나,
 다른 스레드가 초기화가 미쳐 끝마치기 이전에 이 것을 사용하려고 하기 때문입니다.
 
 
 In C++11 this problem is solved: the initialization is defined to happen on exactly one thread, and no other threads will proceed until that initialization is complete,   
-C++11 에서 이런 문제가 해결 되었습니다 :
-> 초기화는 정확히 한 스레드에서 일어나도록 정의하고, 다른 어떤 스레드도 초기화가 마치기 전까지 진행할 수 없습니다. 따라서 이런 어떤 스레드가 초기화를 진행 할지에 대한  교착문제는 어떤 문제도 되지 않습니다.
-
-
-This can be used as an alternative to std::call_once for those cases where a single global instance is required:  
-이것은 단일 전역 인스턴스를 필요로 하는 부분의 대안으로
+- C++11 에서 이런 문제를 해결 하였습니다 :
+  - 초기화는 정확히 한 스레드에서 일어나도록 정의하고,
+  다른 어떤 스레드도 초기화가 마치기 전까지 진행할 수 없습니다.
+  따라서 어떤 스레드가 초기화를 진행 할지에 대한 교착문제는 어떤 문제도 되지 않습니다.
+- 이것은 단일 전역 인스턴스를 필요로 하는 케이스에서 ```std::call_once``` 를 사용하는 방법의 대안으로 쓰입니다.
 
 
 ```c++
@@ -1174,46 +1132,53 @@ my_class& get_my_class_instance()
 }
 ```
 
-멀티 스레드는 초기화 과정에서의 교착 상태에 대한 어떠한 걱정없이 (1) get_my_class_instance() 를 안전하게 호출할 수 있습니다.
-초기화 과정에서만의 데이터 보호는 좀더 일반적인 시나리오에서의 특별한 경우입니다.
-가끔씩 갱신되는 데이터 구조가 있습니다. 대부분의 경우, 이러한 데이터 구조는 읽기 전용이고, 멀티 스레드에 의해 동시적으로 쉽게 읽혀 집니다, 하지만 때때로 데이터 구조의 갱신이 필요할 때가 있습니다.
-
-
-What’s needed here is a protection mechanism that acknowledges this fact.
-이러한 사실을 인정하고 보호 메커니즘을 필요로 합니다. ??
-
+- 멀티 스레드는 초기화 과정에서의 교착 상태에 대한 어떠한 걱정없이 (1) ```get_my_class_instance()``` 를 안전하게 호출할 수 있습니다.
+- 초기화 과정에서만의 데이터 보호는 좀더 일반적인 시나리오에서의 특별한 경우입니다.
+  - 가끔씩 갱신되는 데이터 구조가 있습니다. 이 구조는 대부분의 경우 읽기 전용이고, 멀티 스레드에 의해 동시적으로 쉽게 읽혀 집니다,
+  하지만 때때로 데이터 구조의 갱신이 필요할 때가 있습니다.
+  - 이런 데이터 구조는 보호 매커니즘을 필요로 합니다.
 
 
 ### 3.3.2 Protecting rarely updated data structures
 
 - 도메인 네임을 올바른 IP 주소로 풀어주는 DNS 엔트리의 캐시를 저장하는 테이블을 생각해 봅시다.
-일반적으로 주어진 DNS 엔트리는 대부분의 경우 오랜시간 동안 변함 없이 몇년동안 남겨져 있을 것 입니다.
-유저가 다른 웹 사이트에 방문함에 따라 새로운 엔트리는 시간이 갈수록 테이블에 쌓여가고, 그러므로 데이터는 큰 변함없이 남아있을 것 입니다.  
-	- 이것이 바로 주기적인 캐시 엔트리의 유효성 검사의 중요성 입니다, 하지만 이것은 여전히 실질적 변화가 있을 때만 갱신을 필요로 합니다.
-	- 정보의 갱신이 매우 적음에도 불구하고, 이런 일은 여전히 발생하며, 만약 이 캐시에 멀티스레드가 접근한다면, 어떤 스레드도 broken 데이터 구조를 읽지 않음을 보장하도록 데이터 갱신동안의 적절한 보호를 필요로 할 것입니다.
-	- 읽기와 갱신의 동시성을 고려하여 이에 맞는 특별히 디자인 ( 6 장과 7 장에 나온 ) 되거나 이런 특정한 목적에 맞는 데이터 구조가 없이는,
-이러한 종류의 업데이트는 스레드가 작업이 완료될 때 까지 데이터 구조에 상호 배제적으로 접근하는 방식이 필요로 합니다.
-변경이 끝나면, 데이터 구조는 다시금 멀티 스레드의 동시적인 접근에서 안전해 집니다.
+  - 일반적으로 주어진 DNS 엔트리는 대부분의 경우 오랜시간 동안 변함 없이 몇년동안 남겨져 있을 것 입니다.
+  유저가 다른 웹 사이트에 방문함에 따라 새로운 엔트리는 시간이 갈수록 테이블에 쌓여가고,
+  그러므로 데이터는 큰 변함없이 남아있을 것 입니다.  
+    - 이것이 바로 주기적인 캐시 엔트리의 유효성 검사의 중요성 입니다,
+    하지만 이것은 여전히 실질적 변화가 있을 때만 갱신을 필요로 합니다.
+	  - 정보의 갱신이 매우 적음에도 불구하고, 이런 일은 여전히 발생하며,
+    만약 이 캐시에 멀티스레드가 접근한다면,
+    어떤 스레드도 broken 데이터 구조를 읽지 않음을 보장하도록 데이터 갱신동안의 적절한 보호를 필요로 할 것입니다.
+	  - 읽기와 갱신의 동시성을 고려하여 이에 맞는 특별히 디자인 ( 6 장과 7 장에 나온 ) 되거나 이런 특정한 목적에 맞는 데이터 구조가 없이는,
+    이러한 종류의 업데이트는 스레드가 작업이 완료될 때 까지 데이터 구조에 상호 배제적으로 접근하는 방식이 필요로 합니다.
+    변경이 끝나면, 데이터 구조는 다시금 멀티 스레드의 동시적인 접근에서 안전해 집니다.
 
 
-- std::mutex 를 데이터 구조 보호에 사용하는 것은 지나치게 비관적인 방법입니다, 데이터 구조가 수정 없이 읽기만 한다면 이는 데이터의 동시적 읽기의 가능성을 제거하게 됩니다. 따라서 우리는 다른 종류의 mutex 가 필요합니다.
-	- 이러한 종류의 mutex 는 전형적으로 리더스-라이트 mutex 라고 부릅니다. 이는 두가지 종류의 사용법이 있는데 배타적으로 단 하나의 "wirter" 또는 공유 스레드만 접근 가능한 방법과, 동시적으로 읽기 가능한 "reader"  멀티 스레드 들 입니다.
-	- The new C++ Standard Library doesn’t provide such a mutex out of the box, although one was proposed to the Standards Committee.
+- std::mutex 를 데이터 구조 보호에 사용하는 것은 지나치게 비관적인 방법입니다,
+데이터 구조가 수정 없이 읽기만 한다면 이는 데이터의 동시적 읽기의 가능성을 제거하게 됩니다.
+따라서 우리는 다른 종류의 mutex 가 필요합니다.
+	- 이러한 종류의 mutex 는 전형적으로 *reader-writer mutex* 라고 부릅니다.
+  이는 두가지 종류의 사용법이 있는데 배타적으로 단 하나의 *wirter* 또는 공유 스레드만 접근 가능한 방법과,
+  동시적으로 읽기 가능한 *reader* 멀티 스레드들 입니다.
 	- 새로운 C++ 표준 라이브러리는 표준 위원회에 제시되었음에도 불구하고, 이런 특별한 mutex 를 제공하지 않습니다.
-	- 이 제안이 받아들여지지 않았기 때문에, 이번 섹션의 예제에서 Boost 라이브러리를 사용합니다. 이 Boost 라이브러리는 이런 제안에 기반됩니다.
+	- 따라서, 이번 섹션의 예제에서 Boost 라이브러리를 사용합니다. 이 Boost 라이브러리는 이런 제안에 기반됩니다.
 
-- 챕터 8 에서 다루게 되듯이, 이런 mutex 의 사용은 만변 통치약이 아닙니다, 그리고 성능은 프로세서의 갯수와 읽기와 갱신을 가진 스레드의 업무량에 좌우 됩니다.
-- 타겟 시스템에서 추가적인 복잡성이 실제로 이득이 있는지 확신하기 위해선, 코드의 성능을 프로파일링 하는 것은 매우 중요합니다.
-- 동기화를 위하여 std::mutex 인스턴스를 사용하기 보단, boost::shard_mutex 인스턴스를 사용해보세요.
-- 갱신 작업은, std::lock__guard <bosst::shared_mutex> 와 std::unique_lock<boost::shared_mutex> 는 std::mutex 를 대신하여 locking 할 수 있습니다.
-	- 이는 std::mutex 와 같인 배타적인 접근을 보장합니다.
-	- 이 스레드들은 boost::shared_lock<bost::shared_mutex> 를 사용하여 공유 접근을 얻음으로서 갱신이 필요 없습니다.
-	- 이는 std::unique_lock 처럼 쓰이는데, 차이점은 boost::shared_mutex 에서는 멀티 스레드가 동시에 공유 lock 을 가질 수 있습니다.
+
+- 챕터 8 에서 다루게 되듯이, 이런 mutex 의 사용은 만변 통치약이 아닙니다,
+그리고 성능은 프로세서의 갯수와 읽기와 갱신을 가진 스레드의 업무량에 좌우 됩니다.
+- 타겟 시스템에서 추가적인 복잡성이 실제로 이득이 있는지 확신하기 위해선,
+코드의 성능을 프로파일링 하는 것은 매우 중요합니다.
+- 동기화를 위하여 ```std::mutex``` 인스턴스를 사용하기 보단, ```boost::shard_mutex``` 인스턴스를 사용해보세요.
+- 갱신 작업은, ```std::lock_guard<boost::shared_mutex>``` 와 ```std::unique_lock<boost::shared_mutex>``` 는 ```std::mutex``` 를 대신하여 locking 할 수 있습니다.
+	- 이는 ```std::mutex``` 와 같인 배타적인 접근을 보장합니다.
+	- 이 스레드들은 ```boost::shared_lock<bost::shared_mutex>``` 를 사용하여 공유 접근을 얻음으로서 갱신이 필요 없습니다.
+	- 이는 ```std::unique_lock``` 처럼 쓰이는데, 차이점은 ```boost::shared_mutex``` 에서는 멀티 스레드가 동시에 공유 lock 을 가질 수 있습니다.
 	- 공유 lock 의 유일한 제약조건은, 스레드가 배타적인 lock 을 획득하려고 하면 다른 모든 스레드가 lock 을 해제 하기 전까지 블록 당할 것 입니다.
 	그리고 스레드가 배타 lock 을 가지고
 	있다면, 다른 어느 스레드도 이 배타 lock 이 해제되기 전까진 공유 lock 이나 배타 lock 을 가질 수 없습니다.
 
-- 다음의 listing 은 위에서 묘사했던 간단한 DNS 캐시를 보여주며, std::map 을 이용하여 캐시 데이터를 보유하고, boost::shared_mutex 를 이용하여 보호합니다.
+- 다음의 listing 은 위에서 묘사했던 간단한 DNS 캐시를 보여주며, ```std::map``` 을 이용하여 캐시 데이터를 보유하고, ```boost::shared_mutex``` 를 이용하여 보호합니다.
 
 
 ####Listing 3.13 Protecting a data structure with a boost::shared_mutex
@@ -1245,47 +1210,44 @@ public:
 };
 ```
 
-- listing 3.13 에서 find_entry() 는 boost::shraed_lock<> 인스턴스를 이용하여, 공유, (1) read-only 접근을 보호 합니다.
-그렇기 때문에 다른 멀티 스레드들도 문제 없이 find_entry() 를 동시적으로 호출 가능합니다.  
-- 반면에, update_or_add_entry() 는 std::lock_guard<> 인스턴스를 사용하는데,
+- listing 3.13 에서 ```find_entry()``` 는 ```boost::shraed_lock<>``` 인스턴스를 이용하여, 공유, (1) *read-only* 접근을 보호 합니다.
+그렇기 때문에 다른 멀티 스레드들도 문제 없이 ```find_entry()``` 를 동시적으로 호출 가능합니다.  
+- 반면에, ```update_or_add_entry()``` 는 ```std::lock_guard<>``` 인스턴스를 사용하는데,
 	이는 테이블이 (2) 갱신되는 동안 배타적인 접근을 제공합니다;
-	- 이는 다른 스레드가 update_or_add_entry() 를 호출하여 데이터를 갱신하는 것을 방지할뿐만 아니라,
-	find_entry() 를 호출하는 다른 스레드 모두를 블록합니다.
+	- 이는 다른 스레드가 ```update_or_add_entry()``` 를 호출하여 데이터를 갱신하는 것을 방지할뿐만 아니라,
+	```find_entry()``` 를 호출하는 다른 스레드 모두를 블록합니다.
 
 
 ### 3.3.3 Recursive locking
 
-- std::mutex 에서는, mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다, 그리고 *undefined behavior* 를 발생시킬 것 입니다. 하지만, 스레드가 같은 mutex 를 첫 번째 획득한 lock 의 해제 없이 재획득 해야만 하는 상황이 있습니다.
-이런 경우를 위해, C++ 표준 라이브러리는 std::recursive_mutex 를 제공합니다.   
-	- std::mutex 와 동일한 기능을 하지만,
+- ```std::mutex``` 에서는,
+mutex 가 lock 을 이미 가진 상태에서 다시금 lock 을 시도하면 에러가 발생합니다,
+그리고 *undefined behavior* 를 발생시킬 것 입니다.
+하지만, 스레드가 같은 mutex 를 첫 번째 획득한 lock 의 해제 없이 재획득 해야만 하는 상황이 있습니다.
+이런 경우를 위해, C++ 표준 라이브러리는 ```std::recursive_mutex``` 를 제공합니다.   
+	- ```std::mutex``` 와 동일한 기능을 하지만,
 	같은 스레드의 단일 인스턴스에 대해서 반복적으로  lock 을 획득 할 수 있습니다.  
 	- 다른 스레드 mutex 의 lock 을 획득하기 위해선 당신이 획득한 모든 lock 을 해제해야 합니다.  
-		- lock() 을 세번 호출했다면, unlock() 역시 3번 호출해야 합니다.
-
-- 올바른 std::lock_gurad<std::recursivd_mutex> 와 std::unique_lock<std::recursive_mutex> 의 사용은 이러한 문제를 해결합니다.
-만약 recursive mutex 를 사용하기 원한다면, 설계를 바꿔야 할 것입니다.
-
-
-- 일반적으로  recursive mutex 는 클래스에서 멤버 데이터에 대한 멀티 스레드의 동시적 접근으로부터 보호하기 위해 사용합니다.
+		- ```lock()``` 을 세번 호출했다면, ```unlock()``` 역시 3번 호출해야 합니다.
+- 올바른 ```std::lock_gurad<std::recursivd_mutex>``` 와 ```std::unique_lock<std::recursive_mutex>``` 의 사용은 이런 문제를 해결합니다.
+만약 *recursive* mutex 를 사용하기 원한다면, 설계를 바꿔야 할 것입니다.
+- 일반적으로  *recursive* mutex 는 클래스에서 멤버 데이터에 대한 멀티 스레드의 동시적 접근으로부터 보호하기 위해 사용합니다.
 
 
-Each public member function locks the mutex, does the work, and then unlocks the mutex. However, sometimes it’s desirable for one public member function to call another as part of its operation. In this case, the second member function will also try to lock the mutex, thus leading to undefined behavior.
-각각의 퍼블릭 멤버 함수는 mutex 를 lock 그리고 unlock 합니다.
+- 각각의 퍼블릭 멤버 함수는 mutex 를 lock 그리고 unlock 합니다.
 하지만 때때로, 하나의 퍼블릭 멤버 함수가 오퍼레이션의 한 일부분으로 다른 함수를 호출해야 할 때가 있습니다.
 이런 상황에서, 두번째 멤버 함수는 mutex 에 lock 을 시도하게 되고, 이로인해 *undefine behavior* 가 발생합니다.
-
-
-*quick-and-dirty* 한 해결 방법은 mutex 를 recursive mutex 로 바꾸는 것 입니다.
+- *quick-and-dirty* 한 해결 방법은 mutex 를 *recursive* mutex 로 바꾸는 것 입니다.
 이것은 mutex lock 이 두번째 멤버 함수에 성공하고, 이 함수가 진행을 계속 하는 것을 허용합니다.
 하지만, 이 방법은 추천할 만한 방법은 아닌데, 안좋은 설계와 *sloppy* 한 생각으로 이끌 수 있기 때문입니다.
 
 
 In particular, the class invariants are typically broken while the lock is held, which means that the second member function needs to work even when called with the invariants broken.
-클래스의 *invariants* 는 보통 lock 이 유지되는 동안에 broken 되는데, 이것은 두번째 멤버 함수는 invariants 가 broken 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
+클래스의 *invariants* 는 보통 lock 이 유지되는 동안에 *broken* 되는데, 이것은 두번째 멤버 함수는 *invariants* 가 *broken* 된 상황에서 work 하기를 원한 다는 것을 뜻합니다. ????
 
 
 It’s usually better to extract a new private member function that’s called from both member functions, which does not lock the mutex (it expects it to already be locked).
-이것은 대체로 새로운 private 멤버 함수를 extrat 하는 것이 mutex 가 lock 되지 않은 ( 이미 lock 되어 있을 거라고 예상하는 ) 함수를 호출하는 것보다 낫습니다.  ??
+이것은 대체로 새로운 private 멤버 함수를 extract 하는 것이 mutex 가 lock 되지 않은 ( 이미 lock 되어 있을 거라고 예상하는 ) 함수를 호출하는 것보다 낫습니다.  ??
 
 
 You can then think carefully about the circumstances under which that new function can be called and the state of the data under those circumstances.
@@ -1297,10 +1259,10 @@ You can then think carefully about the circumstances under which that new functi
 
 - 이번 챕터는 스레드 간 데이터 공유할 때 발생할 수 있는 교착 상태 문제와, std::mutex 사용법 그리고 이런 문제를 피할 인터페이스 구축을 하는 방법에 대하여 논의하였습니다.
 이를 통해 mutex 들이 만병 통치약이 아닌 것을 있었고, 이 mutex 로 인해 생기는 데드락 문제를 보았습니다.
-그리고 C++ 표준 라이브러리가 제공하는 std::lock() 란 형태의 도구를 제공하여 이를 피하는 방법 역시 볼 수 있었습니다.
+그리고 C++ 표준 라이브러리가 제공하는 ```std::lock()``` 란 형태의 도구를 제공하여 이를 피하는 방법 역시 볼 수 있었습니다.
 
 - 데드락을 피하는 몇가지 테크닉인 소유권 이전과 적절한 locking 범위를 선택하는 이슈를 간단히 살펴보았습니다.
-마지막으로, 대안 방법인 특정 상황에서 제공하는 데이터 보호 기능인 std::call_once() 와 boost::shared_mutex 와 같은 기능을 다뤘습니다.  
+마지막으로, 대안 방법인 특정 상황에서 제공하는 데이터 보호 기능인 ```std::call_once()``` 와 ```boost::shared_mutex``` 와 같은 기능을 다뤘습니다.  
 하지만 한가지 아직 다루지 않은 이슈가 있는데, 이것은 다른 스레드 부터의 입력을 기다리는 경우 입니다.
 
 - 스레드 안정적인 스택을 가정해봅시다. 만약 스택이 비어있다면 예외상황을 일으킬 것이고,
