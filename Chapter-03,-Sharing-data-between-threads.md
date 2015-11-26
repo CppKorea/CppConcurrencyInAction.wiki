@@ -90,7 +90,7 @@ Chapter 03, Sharing data between threads
 #include <algorithm>
 
 std::list<int> some_list;
-std::mutex som_mutex;
+std::mutex some_mutex;
 
 void add_to_list(int new_value)
 {
@@ -113,7 +113,7 @@ bool list_contains(int value_to_find)
 	- 이는 객체 지향 설계 규칙의 표준 응용입니다.
 		- 클래스에 데이터와 mutex를 넣어 서로 연관되어 있음을 명확하게 하고, 상관관계를 캡슐화를 하고 보호를 강화합니다.
 	- 이 경우, ```add_list()```와 ```list_contains()``` 는 이 클래스의 멤버 함수가 될 것이며, mutex와 보호되는 데이터는 이 클래스의 ```private``` 멤버가 될 것입니다.
-		- 이는 코드가 데이터에 접근하고 그러므로 어떤 코드가 mutex에 lock을 걸 피룡가 있는지 식별하는 것을 더 쉽게 해줍니다.
+		- 이는 코드가 데이터에 접근하고 그러므로 어떤 코드가 mutex에 lock을 걸 필요가 있는지 식별하는 것을 더 쉽게 해줍니다.
 	- 만약 이 클래스의 모든 멤버 함수가 다른 어떤 데이터 멤버에 접근하기 전에 mutex에 lock을 걸고, 사용을 다 하여 unlock을 하면, 해당 데이터는 완벽하게 모든 코드로 부터 보호됩니다.
 - 만약 한 멤버 함수가 보호된 데이터의 pointer나 reference를 리턴하면, 보호에 큰 구멍이 생기기 때문에, 멤버 함수가 오래된 방식으로 mutex에 모든 lock을 걸어도 소용이 없어집니다.
 	- *해당 pointer나 reference에 접근하는 어떠한 코드들은 mutex에 lock을 걸지 않아도 보호된 데이터에 접근(잠재적으로 수정도)할 수 있습니다.*
