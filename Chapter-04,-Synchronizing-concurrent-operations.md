@@ -11,21 +11,26 @@
 ## 1. 특정 이벤트 또는 조건 대기
 
 > Section 4.1 : Waiting for Event  
-> On-work
+> Translated by 김 선민
 
 당신이 야간 열차로 여행한다고 가정하자. 역에 하차하는 한가지 방법은 밤새 깨어 있으면서 열차가 멈출때 확인하는 것입니다. 역을 놓치진 않겠지만 도착했을 때 피곤할 것이다. 다른 방법으로는 기차가 도착 예정 시간을 시간표에서 보고 도착하기 전에 알람을 설정하고 잠을 자는 것이다. 열차가 지연되면, 너무 일찍 깰수도 있지만 역을 지나치지 않으니 괜찮다. 또 알람 시계의 베터리가 없어, 역을 지나쳐 깊은 잠을 잘 가능성이 있다. 언제 자면서 갈 수 있고 누군가가 기차가 역에 도착했을 때 깨워준다면 얼마나 이상적 이겠는가.
+
 쓰레드와 어떤 관련이 있는가? 한 쓰레드가 작업이 다른 쓰레드의 작업이 끝나기를 기다린다면, 여러 옵션이 있다. 첫째, 공유된 데이터(뮤텍스로 보호된)의 플레그를 확인하고, 다른 쓰레드는 작업이 완료되었을 때 플레그를 설정한다. 쓰레드가 반복적으로 플레그를 체크하는데 프로세스를 소비하는 것과 대기 쓰레드에 의해 뮤텍스가 잠기는 것은 낭비다. 임의의 다른 쓰레드에 의해 잠길 수 없다. 모두가 대기하고 있는 쓰레드에 대해 동작한다 
 
 두번째 옵션은 대기 쓰레드가 체크하는 사이에 `std::this_thread::sleep_for()`함수를 사용하여 짧은 시간동안 잠기는 것이다.루프안에서 함수는 대기하기 전에 뮤텍스틑 해제하고 잠그는 것을 반복해서 다른 쓰레드가 플레그를 설정할 수 있는 기획를 얻는다. 이것은 쓰레드가 자는 동안 프로세스 시간을 소비하지 않기 때문에 개선이지만 잠든동안에 권한을 얻기 어렵다. 짧은 대기시간은 여전히 프로세스 시간을 소비하고, 긴 대기시간은 작업이 완료되어도 대기하여 지연이 발생된다. 오버슬립이 프로그램 운영에 직접 영향을 주는 것은 드물지만 게임에서 프레임이 버려지거나 실시간 어플리케이션에서 시간 분할의 오버런을 의미한다.
+
 셋째 바람직한 옵션은 C++ 표준 라이브러리의 이벤트 대기 기능을 이용하는 것이다. 다른 쓰레드에 의해 트리거된 이벤트를 기대라는 기본적인 메카리즘은 조건 변수이다. 개념적으로 조건변수는 이벤트, 다른 조건 그리고 조건이 충족하기를 기다릴 수 있는 쓰레드들과 관련이 있다. 쓰레드는 조건이 충족된것을 결정하며, 프로세스를 진행하기 위해 조건 변수를 기다리는다른 쓰레드에 통보를 할 수 있다.
  
-4.1.1 Waiting for a condition with condition variables
-> 조건변수를 사용해 특정 조건 기다리기  
+### 1 조건변수를 사용해 특정 조건 기다리기
+> Waiting for a condition with condition variables    
 
 C++ 표준 라이브러리는 2개의 조건 변수  `std::condition_variable`, `std::condition_variable_any` 를 제공한다. 모두`<condition_variable>` 라이브러리 헤더에 선언되었다. 모두 적절한 동기화를 제공하기 위해 뮤텍스와 함께 작동할 필요가 있다. 전자는 `std::mutex`와 작업하는 것으로 제한되는 것에 반하여 후자는 뮤텍스와 같게되는 최소 기준과 작업할 수 있다. 그래서 `_any` 접미사가 붙는다. 따라서 `std::condition_variable_any`는 좀더 일반적이고, 규모, 성능, 시스템 리소스에 대해서 추가 비용의 가능성이 있다. 그래서 `std::condition_variable`는 유연성이 필요하지 않으면 선호된다.
+
  그래서 어떻게 데이터가 처리될때가지 잠긴 상태에서 대기중인 쓰레드 예제를 처리하기 위해 `std::condition_variable`을 사용하는가?
  첫째로, 당신은 두 개의 스레드 사이의 데이터를 전달하는 데 사용될 큐를 가지고있다.데이터가 준비되면 쓰레드는 `std::lock_guard`을 사용하여 큐를 보호하고 데이를  큐에 삽입한다. 그리고 대기하고 있는 쓰레드에게 알리기 위해 `std::condition_variable`에 있는 `notify_one()`을 호출한다.
+
 펜스의 다른쪽에 처리중인 쓰레드가 있습니다. 쓰레드는 첫번째로 뮤텍스를 잠그나, 이번에는 `std::lock_guard`보다 `std::unique_lock`이 좋은데 잠시 후 이유를 알 수 있다. 쓰레드는 `std::condition_variable` 에 있는 `wait()`를 호출하고 나서, 잠금 객체와 대기를 위한 람다 표현 조건 통과한다. 람다 함수는 다른 표현의 일부로 익명 함수를 작성할 수 있도록  C++11에서 추가되었고 `wait()`와 같은 표준 라이브러리 함수에 조건을 지정하는데 적합하다. 이경우 단순한 람다함수는 data_queue가 비었는지 체크한다—어떤 데이터가 큐안에서 처리될 준비가 되었다면
+
 람다 함수는 상세한 설명을 appendix A를 참조
 
 `wait()`의 구현은 조건을 검사하고 (제공된 람다함수를 호출하여) 조건을 만족하면 true를 만족하지 않으면 false를 반환한다. `wait()`는 뮤텍스를 해제하고 대기상태또는 잠겨있는 쓰레드에 넣는다. 조건변수는 데이터가 준비된 쓰레드에서 `notify_one()`을 호출하여 통보하면, 잠든 상태(잠기지 않은)에서 쓰레드는 깨어나 뮤택스 잠금을 다시 획득하고, 상태를 다시 체크하고 조건이 만족한다면 잠김 뮤텍스와 wait()에서 반환된다. 조건을 충족하지 않으면 쓰레드는 뮤텍스 잠금을 해제하고, 대기를 다시 시작한다. 이것이 `std::lock_guard`대신에 `std::unique_lock`이 필요한지에 대한 이유다. —대기중인 쓰레드는 대기하고 잠기는 동안 다시 뮤텍스 잠금을 해제해야 하고. `std::lock_guard`은 유연함을 제공하지 않는다. 뮤텍스는 쓰레드가 잠든동안 잠근 상태를 유지한다면 , 데이터 준비 쓰레드는 큐에 아이템을 추가할때 뮤텍스 잠금을 할 수 없을 것이고, 대기중인 쓰레드는 조건을 충족하는 것을 볼 수 없을 것이다.
@@ -37,17 +42,20 @@ C++ 표준 라이브러리는 2개의 조건 변수  `std::condition_variable`, 
 이것은 필요 이상으로 뮤택스에 대한 잠금을 유지하는 나쁜 아이디어다.
 큐를 사용하여 쓰레드간 데이터를 전송하는 것은 4.1절의 공통된 사니리오다. 이것은 잘된다. 동기화는 큐 자체에 제한을 할 때 동기화 문제와 경쟁 상태에 가능한 수를 최대한 줄일 수 있다. 이런한 관점에서 목록 4.1에서 지금 일반적인 쓰레드에 안전한 큐를 추출하는 작업을 할 수 있다.
 
-4.1.2 Building a thread-safe queue with condition variables
-> 조건변수를 이용해 thread에 안전한 큐(queue) 만들기  
+### 2 조건변수를 이용해 thread에 안전한 큐(queue) 만들기
+> Building a thread-safe queue with condition variables  
 
-일반적인 큐를 설계한다면 세션 3.2.3으로 돌아가 쓰레드에 안전한 스택처럼 요구될 가능성이 있는 것에 대해 몇분을 소비할 가치가 있다. C++ 표준 라이브러리를 살펴보면 `std::queue<>` 컨테이너 어뎁터는 다음 목록을 보여준다.
+일반적인 큐를 설계한다면 세션 3.2.3으로 돌아가 쓰레드에 안전한 스택처럼 요구될 가능성이 있는 것에 대해 몇 분을 소비할 가치가 있다. C++ 표준 라이브러리를 살펴보면 `std::queue<>` 컨테이너 어뎁터는 다음 목록을 보여준다.
 생성자,할당자와 교환 작업을 무시하면 전체 큐의 상태를 조회하는 것과 큐의 요소를 조회하는 것 큐를 수정하는 3개의 오퍼레이션 그룹이 남는다.이것은 세션 3.2.3의 스택과 같이 인터페이스에 내제된 경쟁상태에 관한 동일한 문제가 있다. 따라서 단일 함수를 호출할 때  스택의 `top()`과 `pop()`의 조합처럼 `front()`, `pop()`의 조합이 필요하다. 목록 4.1에서 새로운 뉴앙스를 추가했다. 쓰래드간 큐를 사용할 때 수신 쓰레드는 자주 데이터를 기다릴 필요가 있어 2가지의 `pop()`, `try_pop()`을 제공한다.
 `try_pop()`은 큐의 데이터를 pop할때 바로 반환한다. `wait_and_pop`은 데이터가 있을 때까지 대기한다.
 스택처럼 생성자와 할당자를 제거하여 코드를 줄였다. `try_pop()`은 값을 반환할 상태면 true 아니면 false를 반환한다. `wait_for_pop()`은 값을 바로 반환하기 때문에 반환값이 없다.
+
 목록 4.1에서 push()와 `wait_and_pop()`을 뽑아낼 수 있다.
 뮤택스와 조건 변수는 threadsafe_queue 인스턴스에 포함되지 않으며, `push()`를 호출하기 위해서 별도의 변수들은 더이상 필요하지 않는다. 또한 `wait_and_pop`은 조건변수를 관리하기 위해 기다린다. `wait_and_pop`은 목록 3.5.에 stack 예가 그대로 사용된다.
 `empty()`는 상수 멤버 함수이지만 다른 파라미터가 있는 복사 생성자를 참조한다.다른 쓰레드는 비 상수 객체를 참조할 수 있는데 이를 돌연변이 멤버함수라고 부른다.  그래서 뮤택스 잠금이 필요하다. 뮤텍스로 잠그는 동안 돌연변이 동작이므로  `empty()`와 복사생성자를 잠글 수 있게 뮤택스 오브젝트는 변경 가능한 표시를 해야 한다.
+
 조건 변수 또한 한개 이상의 쓰레드가 같은 이벤트를 대기할때 유용하다. 쓰레드가 작업부하를 분할하는데 사용된다면 한나의 쓰레드는 통지에 응답해야 한다.목록4.1와 같이 동일한 구조로 사용할 수 있으며 오직 데이터 처리 프로세스의 여러 인스턴스를 실행한다.새로운 데이터가 준비되면 `notify_one()`을 호출하여 현재 `wait()`가 실행중인 쓰레드중의 하나를 트리거하여 상태를 검사하고 `wait()`는 반환된다.( 단지 data_queue에 아이템을 추가했기 때문에)쓰레드가 통보 받가나 통보를 기다린다는 보장은 없다. 모든 프로세싱 쓰레드는 여전히 데이터를 처리할 것이다.
+
 다른 가능성은 여러 쓰레드가 가은 이벤트를 기다리고 모두 응답이 필요하면 공유데이터를 초기화되는 경우가 발생될 수 있다. 그리고 프로세싱 쓰레드들은 모두 같은 데이터를 사요하지만 초기화를 기다릴 필요가 있다.쓰레드들은 주기적으로 재초기화와 같은 공유 데이터의 업데이트를 기다릴 필요가 있다. 이경우 쓰레드는 `notify_one()`보다는 `notify_all()`을 호출할 수 있는 데이터를 준비해야 한다.
 대기 쓰레드는 오직 한번 기다린다. 그래서 상태가 true이면 조건 변수를 다시는 기다리지 않는다. 조건 변수는 동기화 메커니즘의 최선의 선택을하지 않을 수 있다. 가용한 데이터의 특징을 기다리는 것이 옳다.
 
@@ -57,9 +65,7 @@ C++ 표준 라이브러리는 2개의 조건 변수  `std::condition_variable`, 
 > Section 4.2 : Waiting for One-off events with futures  
 > On-work
 
-이런 경우를 생각해보죠. 당신은 비행기를 타고 해외로 휴가를 가는 중입니다. 공항에 도착하면 다양한 탑승수속이(check-in procedures) 있죠. 
-시간을 어떻게 보내든 간에. 
-하지만 비행기는 한번 뿐입니다. 
+이런 경우를 생각해보죠. 당신은 비행기를 타고 해외로 휴가를 가는 중입니다. 공항에 도착하면 다양한 탑승수속이(check-in procedures) 있죠. 비행기에 탑승하기 전까지 시간을 어떻게 보내든 아무런 문제도 없습니다. 하지만 비행기는 한번 뿐입니다. 놓치면, 그 다음은 없죠.
 
 C++ 표준 라이브러리는 이런 종류의 1회성 이벤트를 `future`라는 이름으로 모델화 합니다. 만약 한 thread가 특별한 1회성 이벤트를 기다려야 한다면, 그 스레드는 future라고 불리는 1회성 이벤트를 얻습니다.(obtain) 그 스레드는 짧은 시간동안, 주기적으로 이 이벤트가 발생했는지 검사합니다. (앞선 비행기 예시에서 출발시간표를 확인하는 것과 같습니다.) 다른 일(task)을 진행하면서 말이죠.(비싼 공항카페에서 식사하는 것처럼). 달리 말해(Alternatively), 스레드는 future가 필요할 때 까지 다른일들을 진행하고, 그 future가 발생하면서 ready상태가 될 때까지 기다립니다. future는 스레드가 필요로 하는 데이터가 있겠죠. (가령 비행기를 몇번 게이트에서 탑승하는지...) 또는 그렇지 않을 수도 있습니다. 한번 이벤트가 발생해서 future가 ready가 되면, 그 future는 다시 초기화(reset)될 수 없습니다.
 
@@ -70,16 +76,18 @@ C++ 표준 라이브러리에서 future는 2 종류로 나뉩니다. `<future>` 
 
 1회성 이벤트의 기초중의 기초는, 계산(calculation)의 결과는 백그라운드에서 진행된다는 것입니다.  2장 에서 `std::thread`는 진행한 작업의 결과물을 반환하는 쉬운 방법을 제공하지 않는 다는 것을 봤을 것입니다. 그리고 약속하건대, future를 사용해서 이 문제가 어떻게 해결되는지 4장에서 보게 될 겁니다. 이제 어떻게 하는지 봅시다.
 
-### 1. Returning values from background tasks
-> 백그라운드 작업으로부터 값을 받기.  
+### 1. 백그라운드 작업으로부터 값을 받기
+> Returning values from background tasks   
 
-당장 값이 필요하진 않지만, 긴 시간 후에 유용한 결과를 도출하는 계산(calculation)이 있다고 가정해봅시다.  (이런 저런 예시가 있겠죠.)
+이런 가정을 해봅시다. 당장 값이 필요하진 않지만, 긴 시간 후에 유용한 결과를 도출하는 계산(calculation)이 있다고 말입니다. 당신은 더글라스 애덤스가 [삶, 대학, 그리고 모든것에 대한 답]에서 언급한 예시를 반박하는 방법을 찾았을 수도 있겠죠. 당신은 새 thread가 그 계산을 수행하도록 할 수 있지만, 그 방법은 당신이 스레드가 결과를 전송하도록 관리해줘야 한다는 것을 의미합니다. 왜냐하면 `std::thread`는 그렇게 결과를 전송하는 직접적인 메커니즘을 제공하지 않기 때문이죠. 바로 이 부분에서 `std::async`라는 함수 템플릿 (마찬가지로 `<future>` 헤더에 선언되어 있는)이 사용됩니다.
 
-~~
+`std::async`는 당장 값이 필요하지는 않은, 비동기적인 작업을 시작하기 위해 사용됩니다. `std::async`는 당신에게 `std::thread` 객체가 아니라, `std::future` 객체를 반환합니다.이 `future` 객체는 결과적으로 함수의 반환값을 저장하고 있죠. 값이 필요해지만, 당신은 단순하게 `future`객체에서 `get()` 함수를 호출하기만 하면 됩니다. 그리고 이 `get()` 함수를 수행한 스레드는 `future` 객체가 `ready`상태가 되고 값을 반환할 때까지 블록되어 대기하게 되죠. 아래의 코드는 간단한 예시를 보여줍니다.
 
 ```C++
 // [Listing 4.6]
 // Using  std::future to get the return value of an asynchronous task
+// std::future를 사용해 비동기적인 작업으로부터 반환값 받기.
+
 #include <future>
 #include <iostream>
 
@@ -93,11 +101,13 @@ int main()
 }
 ```
 
-`std::async`는 함수를 호출할 때 추가로 인자를 넘겨줄 수 있죠. `std::thread`와 같은 방식입니다. 만약 첫 인자(argument)가 멤버 함수에 대한 포인터라면, 2번째 인자는 멤버함수를 적용할 오브젝트여야 합니다. ( 직접적으로 또는 포인터로 또는 `std::ref()`로 감싸서 넘겨주어야 하죠.) 그리고 남은 인자들은 멤버함수의 인자로 전달됩니다. 그렇지 않다면, 두번째 이후의 인자들은 첫번째 인자의 함수 또는 호출가능한 객체(callable object)로 전달됩니다. `std::thread`에서와 동일하게, 만약 인자가 rvalue라면, moving을 통해서 원본의 복제(copy)가 생성됩니다. 이런 동작방식은 move-only 타입인 함수객체나 인자를 사용할 수 있게 해주죠. 
+`std::async`는 함수를 호출할 때 추가로 인자를 넘겨줄 수 있습니다. `std::thread`와 같은 방식이지요. 만약 첫 인자(argument)가 멤버 함수에 대한 포인터라면, 2번째 인자는 멤버함수를 적용할 오브젝트여야 합니다. ( 직접적으로 또는 포인터로 또는 `std::ref()`로 감싸서 넘겨주어야 하죠.) 그리고 남은 인자들은 멤버함수의 인자로 전달됩니다. 그렇지 않다면, 두번째 이후의 인자들은 첫번째 인자의 함수 또는 호출가능한 객체(callable object)로 전달됩니다. `std::thread`에서와 동일하게, 만약 인자가 r-value라면, moving을 통해서 원본의 복제(copy)가 생성됩니다. 이런 동작방식은 move-only 타입인 함수객체나 인자를 사용할 수 있게 해주죠.  다음 예시를 봅시다.
 
 ```C++
 // [Listing 4.7]
 // Passing arguments to a function with std::async
+// std::async로 호출하는 함수에 인자 전달하기
+
 #include <string>
 #include <future>
 
@@ -109,18 +119,29 @@ struct X
 
 X x;
 
+// p->foo(42,"Hello")를 호출한다. 이때 p는 변수 x의 주소이다.
 auto f1 = std::async(&X::foo, &x, 42, "Hello");
+
+// tmpx.bar("goodbye")를 호출한다. 이때 tmpx는 x의 복사본(copy)이다.
 auto f2 = std::async(&X::bar, x,  "goodbye");
 
 struct Y
-{
+{     
      double operator()(double);
 };
+
 Y y;
+
+
+// Y클래스 생성자로부터 이동 생성된 tmpy를 사용해 tmpy(3.141)을 호출한다.
 auto f3 = std::async(Y(), 3.141);
-auto f4 = std::async(std::Ref(y), 2.718);
+
+// y(2.718)을 호출한다.
+auto f4 = std::async(std::ref(y), 2.718);
 
 X baz(X&);
+
+// baz(x)를 호출한다.
 std::async(bax,std::ref(x));
 
 class move_only
@@ -133,17 +154,52 @@ class move_only
 
      void operator()();
 };
+
+// std::move(move_only())로부터 생성된 tmp를 사용해 tmp()를 호출한다.
 auto f5 = std::async(move_only());
+
 ```
 
+기본적으로, `std::async`가 새로운 스레드를 시작하도록 하는지, `future`이 대기중이면 동기적으로 작업을 수행하는지는 구현에 따라서 다릅니다. 대부분의 경우 이것은 당신이 원하는 것일 테지만, 당신이 추가적인 매개변수를 사용해서 `std::async()`가 함수를 호출하기 전에 명시할수도 있습니다. 이 매개변수의 타입은 `std::launch`이고, `std::launch::deferred`가 될수도 있습니다. `std::launch::deferred`의 경우는 함수의 호출이 `get()`이나 `wait()`이 나중에 호출될 때까지 연기되죠.  `std::launch::async`는 함수가 독립된 스레드에서 수행되어야 한다는 것을 지시합니다(indicate). 또는, `std::launch::deferred|std::launch::async`로 구현에 따라서 선택되도록 지시할 수 있습니다. 가령,
 
-### 2. Associating a task with a future
-> future와 작업 연관시키기  
+```C++
+// 새로운 thread를 생성하여 실행
+auto f6 = std::async(std::launch::async,Y(), 1.2);
+
+// wait()이나 get()이 호출되면 실행
+auto f7 = std::async(std::launch::deferred, baz, std::ref(x));
+
+// 구현에 따라서 선택되도록 지정
+auto f8 = std::async(
+     std::launch::deferred | std::launch::async,
+     baz, std::ref(x)  );
+
+// 구현에 따라서 선택되도록 지정
+auto f9 = std::async( baz, std::ref(x) );
+
+// deferred된 함수를 호출
+f7.wait();
+
+
+```
+
+나중에 이 챕터와 챕터 8 에서 확인할 수 있겠지만, `std::async`의 사용은 알고리즘들을 병렬적으로 수행가능한 작업들로 나누는것을 쉽게 만들어줍니다. 하지만, 이것이 `std::future`를 작업과 연관시키는 유일한 방법은 아닙니다; 당신은 작업을 `std::packaged_task<>` 클래스 템플릿의 인스턴스로 감싸거나, `std::promise<>` 클래스 템플릿으로 명시적으로 값을 설정하도록 코드를 작성하는 것이 가능합니다. `std::packaged_task`는 `std::promise`보다 좀 더 높은 수준의 추상화인데, 지금부터 살펴보죠.
+
+
+### 2. future와 작업 연관시키기  
+> Associating a task with a future  
+
+std::packaged_task<> 는 future를 호출가능한 객체나 함수와 묶습니다(tie). std::packaged_task<>객체가 호출되면, 이 객체는 연관된 함수나 호출가능한 객체를 호출한 뒤, 반환값이 저장되면 future객체를 ready상태로 만듭니다. 이런 동작은 스레드 풀(9장을 확인하세요) 또는 다른 작업관리 체계(scheme)를 만드는 기초로 사용될 수 있죠. 예컨대 각 작업을 개별 thread에게 맡기고, 각각의 백그라운드 스레드에서 작업을 순차적으로 진행하는 것이죠. 만약 많은 연산이 작은 작업들로 분할될 수 있다면, 그 각각의 분할된 작업들은 std::packaged_task<> 인스턴스로 감쌀 수 있습니다. 그 다음엔 그 인스턴스를 작업 스케줄러나 스레드 풀에 전달하는 겁니다. 이러면 작업의 구체적인 내용들이 추상화 되죠; 스케줄러는 개별적인 함수들이 아니라 단순하게 std::packaged_task<> 인스턴스만 관리하게 됩니다.
+
+std::packaged_task<> 클래스 템플릿에서 템플릿 파라미터는 함수의 시그니처(function signature)입니다. 매개변수를 받지 않고 반환값도 없는 함수처럼 void()이거나, 비-상수 레퍼런스와 double형 포인터를 전달받고 int값을 반환하는 함수처럼 int(std::string&, double*)일 수있죠. 당신이 std::packaged_task의 인스턴스를 생성할 때, 당신이 넘겨주는  함수나 호출가능한 객체는 반드시 지정된 매개변수를 받아들이고, 지정된 반환 타입으로 형변환가능한(convertible) 타입을 반환해야 합니다. 타입이 정확히 맞을 필요는 없습니다; int매개변수를 받아 float를 반환하는 함수로부터 std::packaged_task<double(double)>를 생성할수도 있습니다. 이 타입들을 묵시적으로 변환가능하니까요.
+
+지정된 함수 시그니처 반환 타입은 get_future() 멤버함수로부터 std::future<> 타입이 반환되도록 합니다. 반면에, 함수 시그니처의 인자들은 packaged task의 함수 호출 연산자의 시그니처를 지정하는데 사용됩니다. 예를 들어 보죠. std::packaged_task<string::string(std::vector<char>*,int)>의 부분적인 정의를 적어보면 이렇습니다.
 
 
 ```C++
 // [Listing 4.8]
 // Partial class definition for a specialization of std::packaged_task<>
+// std::packaged_task<> 특수화(실체화)의 부분적인 정의
 
 template<>
 class packaged_task<std::string(std::vector<char>*, int)>
@@ -156,18 +212,102 @@ public:
 }
 
 ```
+`std::packaged_task` 객체는 그러니 호출 가능한 객체이고, `std::function` 객체로 감쌀 수 있습니다. `std::function`으로 감쌀 수 있으니 `std::thread`로 스레드 함수처럼 넘겨줄 수 있죠. 호출 가능한 객체를 요구하는 함수로 넘겨지거나, 직접적으로 호출될수도 있습니다.   
 
-#### Passing tasks between threads
-> thread들 간의 작업 전달(이전)  
+> 이에 관련된 예시로 POSIX 시그널 핸들러와 앞서 언급한 std::async()를 예시로 들 수 있을 것 같습니다.   
+> - 박 동하  
 
+`std::packaged_task`가 함수 객체로서 호출되면, 인자들은 함수호출 연산자를 통해서 보유중인(contained) 함수로 전달됩니다. 그리고 결과는 `std::future`에 비동기적으로 저장되어, `get_future()` 함수를 통해서 획득할 수 있죠. 그러니 당신은 `std::packaged_task` 로 작업을 감싸놓고, `future`를 획득하면 됩니다. `future`를 가져오기 전에 `std::packaged_task`객체를 어딘가에서 호출되도록 해야하겠죠. 당신이 결과값을 필요로 하면, 당신은 `future`가 `ready`가 될 때까지 대기합니다. 아래의 예시는 이 동작을 보여줍니다.
+
+
+#### thread들 간의 작업 전달(이전)
+> Passing tasks between threads   
 
 ```C++
 // [Listing 4.9]
-// 
-```
+// Running code on a GUI thread using std::packaged_task
+// std::packaged_task를 사용한 GUI 스레드에서의 실행 코드
 
-### 3. Making (std::)promises
-> std::promise 사용하기  
+#include <deque>
+#include <mutex>
+#include <future>
+#include <thread>
+#include <utility>
+std::mutex m;
+std::deque<std::packaged_task<void()> > tasks;
+bool gui_shutdown_message_received();
+void get_and_process_gui_message();
+
+// 1. 
+void gui_thread()
+{
+     // 2. 
+     while(!gui_shutdown_message_received() )
+     {
+          // 3. 
+          get_and_process_gui_message();
+          std::packaged_task<void()> task;
+          {
+               std::lock_guard<std::mutex> lk(m);
+               // 4. 
+               if( tasks.empty() )
+                    continues;
+               // 5. 
+               task = std::move(tasks.front());
+               tasks.pop_front();
+          }
+          // 6.
+          task();
+     }
+}
+
+std::thread gui_bg_thread(gui_thread);
+
+template<typename Func>
+std::future<void> post_task_for_gui_thread(Func f)
+{
+     // 7.
+     std::packaged_task<void()> task(f);
+     // 8.
+     std::future<void> res = task.get_future();
+     std::lock_guard<std::mutex> lk(m);
+     // 9.
+     tasks.push_back(std::move(task));
+     // 10.
+     return res;
+}
+
+```
+이 코드의 내용은 무척 단순합니다.  
+
+(1). GUI 스레드는  
+(2). GUI를 끄도록(shut down)하는 메세지를 받을때 까지.  
+(3). GUI 메세지를 반복적으로 받아서 처리합니다.  
+(4). 가령 사용자가 클릭이나, 작업 큐(task queue)에 있는 작업들 같은걸 말이죠.   
+(5). 여튼, 루프를 반복하면서 GUI스레드는 작업큐로부터 작업을 꺼내 수행합니다.   
+(6). 작업 큐에 대한 잠금을 해제한 이후, 작업을 수행하죠.   
+
+작업과 연관된 `future`는 작업이 종료되는대로 `ready` 상태가 될 겁니다.  
+큐의 끝에 새로 작업을 추가하는것 역시 마찬가지로 단순합니다:  
+(7). 새로운 `packaged_task`가 주어진 함수로부터 생성됩니다.  
+(8). 이 task로부터 `future`를 얻게 되죠.   
+(9). `get_future()` 멤버함수를 호출하면서,   
+(10). 호출자(caller)에게 `future`가 반환되기 전에 그 작업은 리스트에 추가됩니다.   
+
+GUI 스레드로 메세지를 보내는 코드는 그 다음엔 그 메세지에 연관된 future를 기다립니다. 이때 future가 작업이 끝났다는 것을 알 필요가 있는지, 또는 알 필요가 없어서 future를 버려도 괜찮은지를 확인합니다.  
+> The code that posted the message to the GUI thread can then wait for the future if it needs to know that the task has been completed, or it can discard the future if it doesn’t need to know.    
+> 메세지를 보낸다고 표현하였으나 (10)에서 작업리스트에 추가하는 것을 의미하는 것으로 보입니다.   
+> - 박 동하   
+
+이 예시는 작업을 위해 `std::packaged_task<void()>`를 사용합니다. 이 경우에 감싸지는 함수나 호출가능한 객체는 어떤 매개변수도 받지 않고, 반환값도 없죠. (만약 무엇인가를 반환한다면, 그 반환값은 버려집니다.) 이것은 가능한 가장 단순한 작업입니다. 하지만, 앞서 보셨듯이, `std::packaged_task`는 더 복잡한 상황에서도 사용될 수 있습니다- 다른 함수 시그니처를 템플릿 매개변수로 지정함으로써, 반환 타입을 바꿀수 있습니다. (그리고 그 반환 타입은 `future`의 연관된 상태에 *저장된 데이터*의 타입이죠.) 그리고 함수 호출 연산자의 인자 타입들 또한 바꿀 수 있습니다. 이 예시코드는 쉽게 확장될 수 있습니다. GUI 스레드에서 수행되는 작업들이 인자를 받거나, 단순히 완료 지시자(completion indicator)가 아니라 `std::future`안에 있는 값을 반환할 수 도 있습니다.
+
+단순한 함수로 표현될 수 없거나, 결과가 여러 곳에서 올 수 있는 작업들은 어떨까요? 이러한 경우들은 `future`를 생성하는 3번째 방법으로 해결할 수 있습니다: `std::promise` 를 사용해서 명시적으로 값을 정하는(set) 것이죠.
+
+> 이 부분이 시작하기 전에 `std::packaged_task<>`는 `std::promise` 보다 좀 더 추상화된 방법이라고 언급했었습니다. 좀 더 상세한 컨트을 위해서 `std::promise`의 사용을 설명할 것으로 보입니다.  
+> - 박 동하  
+
+### 3. std::promise 사용하기
+> Making (std::)promises  
 
 
 ```C++
@@ -664,4 +804,3 @@ void atm::getting_pin()
 스레드 간 연산을 동기화 하는 건 동시성을 사용하는 프로그램을 작성하는데 중요한 요소입니다. 만약 동기화가 없다면, 그 스레드들은 필수적으로 독립적이고 분리된 어플리케이션들로 작성되어야 할 겁니다. 서로 연관된 일을 처리하는 한 그룹 처럼 움직이도록 말이죠. 이번 단원에서는, **연산들을 동기화하는 다양한 방법**을 다뤘습니다. 간단한 조건 변수, future 와 promise, 그리고 Packaged tasks가 있었죠. **동기화 문제에 어떻게 접근할 것인가**도 다루었습니다.  입력에 따라서만 결과가 나오는 함수형 프로그래밍이나, 스레드간 통신이 비동기 메세징으로 이루어지는 메세지 전달이 있었죠.
 
 많은 C++에서 가능한 고-레벨 기능들을 다뤘지만, 이제 이 모든것들이 가능하게 해주는 깊은-레벨 기능들에 대해서 다룰 차례입니다. 바로 C++ 메모리 모델과 atomic 연산들입니다.
-
