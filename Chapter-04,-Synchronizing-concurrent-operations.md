@@ -309,21 +309,128 @@ GUI 스레드로 메세지를 보내는 코드는 그 다음엔 그 메세지에
 ### (std::)promise 사용하기
 > Making (std::)promises  
 
+당신에게 수많은 네트워크 연결들을 관리하는 어플리케이션이 있을때, 각각의 연결들을 개별 스레드로 관리하고 싶은 생각이 들겁니다. 왜냐하면 이 방법은 네트워크 통신을 생각하고, 프로그램으로 만들기도 간단하게 하니까요. 이런 방식은 연결이 적을때는 (그렇기 때문에 적은 스레드로 동작중일 때는) 잘 돌아갑니다. 그러나 불행하게도, 연결이 증가하면 증가할수록, 점점 더 부적합하게 되죠; 동시에 존재하는 수많은 스레드들은 결과적으로 운영체제의 자원을 상당수 잡아먹고, 잠재적으로 성능에 영향을 주는 굉장한 컨텍스트 스위칭(실행흐름 전환)을 유발할 수 있습니다(스레드 수가 하드웨어가 지원하는 병렬성을 초과할 때 말이죠.). 극단적인 경우, 운영체제는 수많은 네트워크 연결로 인해 새로운 스레드를 실행할 자원이 부족할 수 있습니다. 이런 이유로, 매우 많은 수의 네트워크 연결을 가지는 어플리케이션에서는 연결을 관리하는 적은 수의 스레드를 가지고(가능하다면 하나만), 각 스레드는 한번에 다수의 연결을 처리하는 게 일반적입니다.
+
+이 연결을 관리하는 스레드들 중 하나를 생각해봅시다. 데이터 패킷이 다양한 연결들로부터, 랜덤한 순서로 도착할 것입니다. 많은 경우 어플리케이션의 다른 부분들은 데이터가 성공적으로 전송되거나, 특정한 연결로부터 새 데이터 묶음이 성공적으로 수신되는것을 기다리고 있을 겁니다. 
+
+`std::promise<T>`는 (T 타입을 가지는) 값을 저장하는(set) 방법을 제공합니다. 이 저장된 값은 이 `promise`와 연관된 `std::future<T>` 객체에서 가져갈 수 있죠. `std::promise`/`std::future` 쌍은 앞서 말한 경우에 가능한 메커니즘을 제공합니다; 대기중인 스레드가 미래시점에 블록될 수 있고, 그 데이터를 제공하는 스레드는 `promise`를 사용해 연관된 값을 저장할 수 있습니다. 그리고 `future`는 `ready`상태가 되죠.
+
+당신은 `std::promise`에서 `get_future()` 멤버함수를 통해서 `std::future`객체를 얻을 수 있습니다. `std::packaged_task` 와 완전히 똑같죠. `promise`의 값이 (`set_value()` 멤버함수를 사용해서) 저장되면, 그에 대응하는 `future`는 `ready`상태가 되고 저장된 값을 가져올 수 있게 됩니다. `std::promise`를 값 저장 없이 파괴하게 되면, `std::future`에는 예외가 값 대신 저장됩니다. Section 4.2.4 는 어떻게 예외가 스레드들 너머로 전달되는지를 묘사합니다.
+
+`[Listing 4.10]`에서는 방금 설명한 연결을 관리하는 한 스레드의 예시코드를 볼 수 있습니다. 당신은 `std::promise<bool>`/`std::future<bool>` 쌍을 사용해 성공적인 출력 데이터 블록의 전송을 확인합니다. `future`에 저장된 값은 단순히 성공/실패 플래그죠. 수신중인 패킷에 대해서는, `future`와 관련된 데이터는 데이터패킷의 payload 부분입니다.
 
 ```C++
 // [Listing 4.10]
-#include <future>
+// 단일 스레드에서 promise를 사용해 다수의 연결 다루기
 
+#include <future>
 void process_connections(connection_set& connections)
+{
+     // 1. 
+     while(!done(connections))
+     {
+          // 2. 
+          for(connection_iterator
+               connection=connections.begin(),end=connections.end();
+               connection!=end;
+               ++connection)
+          {
+               // 3. 
+               if(connection->has_incoming_data())
+               {
+                    data_packet data=connection->incoming();
+                    std::promise<payload_type>& p=
+                         // 4. 
+                         connection->get_promise(data.id);
+                    p.set_value(data.payload);
+               }
+               // 5. 
+               if(connection->has_outgoing_data())
+               {
+                    outgoing_packet data=
+                         connection->top_of_outgoing_queue();
+                    connection->send(data.payload);
+                    // 6.
+                    data.promise.set_value(true);
+               }
+          }
+     }
+}
 ```
+
+(1). process_connection() 함수는 done()이 true를 반환할 때까지 루프를 반복합니다.   
+(2). 매번 루프를 지날 때마다, 이 함수는 각 연결들을 하나씩 확인합니다.   
+(3). 만약 수신 데이터가 있으면 가져오고,   
+(5). 송신 데이터가 있으면 전송하죠.   
+이 코드는 송신 패킷이 어떤 ID와 실제 정보가 담긴 payload를 가지고 있다고 가정합니다.    
+(4) ID는 std::promise로 맵핑 있습니다. (아마도 관련된 컨테이너에서 찾아낼(lookup) 수 있겠죠.)   
+그리고 그 값은 수신패킷의 payload에 저장되죠. 송신 패킷의 경우, 패킷은 송신 큐에서 꺼내지고 연결을 통해서 전송됩니다. 한번 전송이 끝나면,   
+(6) 전송 정보와 연동된 promise는 전송성공을 표현하기 위해 true로 값을 저장합니다.   
+이 그림이 실제 네트워크 프로토콜에 들어맞는지는 프로토콜에 달려 있습니다; 이 `promise`/`future` 형태의 구조는, 비록 일부 운영체제의 비동기 입출력과 유사하긴 하지만, 특정 시나리오에서는 동작하지 않을수도 있습니다.
+
+지금까지의 모든 코드는 예외에 대해서는 전혀 고려하지 않았습니다. 세상이 의도한 대로 잘 돌아가기만 한다면 좋지만, 실제로 그렇진 않죠. 때때로 디스크들이 꽉 찼거나, 찾고있는 것이 그 자리에 없을수도 있습니다. 네트워크가 끊기거나(fail), 데이터베이스가 뻗어버리기도 합니다(goes down). 만약 당신이 결과를 필요로하는 스레드에서 연산을 수행중이라면, 이런 코드들은 예외와 함께 에러가 발생했다고 보고만 할겁니다. 그러니, 당신이 `std::packaged_task` 또는 `std::promise`를 사용하기를 원해서 모든것이 정상적으로 동작하기를 요구하는 것은, 불필요한 제약이 될겁니다.
+
 
 ### std::future<>를 사용한 예외처리
 > Saving an exception for the future   
+
+이런 짧은 코드를 생각해보죠. 만약 당신이 `square_root()`함수에 `-1`을 넘겨주면, 그 함수는 예외를 던지고, 호출루틴(the caller)에 의해서 확인됩니다.
+
+```C++
+double square_root(double x)
+{
+     if(x<0)
+     {
+          throw std::out_of_range(“x<0”);
+     }
+     return sqrt(x);
+}
+```
+이제 현재 스레드에서 단순히 `square_root()`를 호출하는 대신에,
+```c++
+double y=square_root(-1);
+```
+
+이 함수를 비동기로 호출 하는 겁니다.
+```c++
+std::future<double> f=std::async(square_root,-1);
+double y=f.get();
+```
+예외를 던지는 동작이 완전히 똑같다면 이상적일 것입니다; 두 코드 모두 y가 함수 호출의 결과를 받자마자, `f.get()`을 호출한 스레드가 예외를 확인할 수 있다면 좋을 것입니다. 단일 스레드 처럼 말이죠.
+
+하지만, 실제 동작은 이렇습니다: `std::async`의 부분으로 함수가 호출되면, 그 예외는 future에 저장공간에 저장됩니다. 이 `future`는 `ready`상태가 되고, `get()`을 호출하는 것은 저장된 예외를 던지게 되는 것이죠.  
+(주의 : 표준에서는 예외 객체의 원본이 던져지는지 복사본이 던져지는지 명시하지 않았습니다; 컴파일러들과 라이브러리들은 이 경우에 제각기 다른 선택을 할 수 있습니다.)  
+`std::packaged_task`로 묶었을 때도 같은 일이 일어납니다.-작업이 호출되었을 때, 감싸진 함수가 예외를 던지면, 그 예외는 `future`에 결과값으로 저장되고, `get()`의 호출에의해 예외가 던져지는 `ready`상태가 됩니다.
+
+자연히, `std::promise` 또한 명시적인 함수 호출에 같은 동작(facility)을 제공합니다. 값보다 예외를 저장하고자 한다면, `set_exception()` 멤버함수를 `set_value()`함수 대신 호출하면 됩니다. 이 방식은 알고리즘의 일부로 던져진 예외를 `catch` 블록에서 받아 처리하는 식으로 사용될 수 있을 겁니다. 받은 예외를 `promise`에 집어넣으려면(populate), 
+
+```C++
+extern std::promise<double> some_promise;
+try{
+     some_promise.set_value( calculate_value() );
+}
+catch(...)
+{
+     some_promise.set_exception( std::current_exception() );
+}
+```
+이 코드는 던져진 예외를 받기 위해 `std::curent_exeption()`을 사용합니다. 대안이 있다면 예외를 던지지 않고 `std::copy_exception()`을 사용해서 직접적으로 새로운 예외를 저장하는 것이죠.
+
+```C++
+some_promise.set_exception( std::copy_exception( std::logic_error("foo ") ) );
+```
+예외의 타입이 분명하다면 이렇게 하는 것이 `try`/`catch`를 블록을 쓰는것보다 훨씬 깔끔하죠. 그리고 우선적으로(in preference) 사용되어야 합니다; 코드를 단순하게 해줄 뿐만 아니라, 컴파일러에게 코드 최적화의 기회를 훨씬 더 제공하기 때문이죠.
+
+`future`에 예외를 저장하는 또다른 방법은 `future`와 연동된 `std::promise` 또는 `std::packaged_task`를 호출하지 않고 파괴하는 겁니다. 이 두 경우 모두, `future`가 `ready`상태가 아니라면, `std::future_errc::broken_promise`의 에러 코드가 `std::promise`와 `std::packaged_task`의 소멸자가 `std::future_error`예외를 저장할 겁니다; `future`를 생섬함으로써 당신은 어떤 값이나 예외를 제공한다는 `promise`를 만들었고, 그 약속이 깨어진 것이죠. 만약 컴파일러가 이러한 경우에 `future`에 아무것도 저장하지 않는다면, 대기중인 스레드가 영원히 대기할 가능성이 있습니다.
+
+지금까지 `std::future`에 관한 예시를 모두 살펴보았습니다. 하지만, `std::future`는 하나의 스레드만 `future`에 저장되는 결과를 기다릴 수 있게 된다는 한계들이 있습니다. 만약 당신이 같은 이벤트를 하나 이상의 스레드로부터 기다려야 한다면, `std::shared_future`를 대신 사용해야합니다.
 
 
 ### 다수의 thread로부터의 접근대기
 > Waiting from multiple threads   
 
+
+     
 
 ## 3. 시간 제한을 이용한 대기
 
