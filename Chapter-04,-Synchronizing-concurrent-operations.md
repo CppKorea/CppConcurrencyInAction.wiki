@@ -302,7 +302,7 @@ GUI 스레드로 메세지를 보내는 코드는 그 다음엔 그 메세지에
 
 단순한 함수로 표현될 수 없거나, 결과가 여러 곳에서 올 수 있는 작업들은 어떨까요? 이러한 경우들은 `future`를 생성하는 3번째 방법으로 해결할 수 있습니다: `std::promise` 를 사용해서 명시적으로 값을 정하는(set) 것이죠.
 
-> 이 부분이 시작하기 전에 `std::packaged_task<>`는 `std::promise` 보다 좀 더 추상화된 방법이라고 언급했었습니다. 좀 더 상세한 컨트을 위해서 `std::promise`의 사용을 설명할 것으로 보입니다.  
+> 이 부분이 시작하기 전에 `std::packaged_task<>`는 `std::promise` 보다 좀 더 추상화된 방법이라고 언급했었습니다. 좀 더 상세한 컨트을 위해서 `std::promise`의 사용이 제시됩니다.
 > - 박 동하  
 
 
@@ -429,7 +429,7 @@ some_promise.set_exception( std::copy_exception( std::logic_error("foo ") ) );
 ### 다수의 thread로부터의 접근대기
 > Waiting from multiple threads   
 
-
+![데이터 경쟁을 피하기 위한 다수의 std::shared_future 객체들의 사용](https://onedrive.live.com/redir?resid=94CF05740BEDC7FC!4411&authkey=!ALfCFstSTic0xuw&v=3&ithint=photo%2cjpg)
      
 
 ## 3. 시간 제한을 이용한 대기
@@ -568,14 +568,12 @@ timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로�
 
 물론, timeout의 기능이 sleeping만 있는 것은 아니죠.  이미 봤었지만 future와 condition variable과 timeout을 같이 쓸 수 있습니다.  심지어 뮤텍스로 락을 거는 것도 (뮤텍스가 지원한다면) timeout을 이용해서 할 수 있었죠. 일반적인 `std::mutex`와 `std::recursive_mutex`는 잠금시에 timeout을 지원하지 않습니다. 하지만 `std::timed_mutex`는 지원하죠. `std::recursice_timed_mutex`도 지원합니다. 이 두 타입들은 `try_lock_for()`와 `try_lock_until()` 멤버함수를 지원하고 임의의 기간이나 시점까지 잠금을 얻으려고 하죠. 표 4.1은 C++ 표준 라이브러리에서 timeout을  사용할 수 있는 함수들을 보여줍니다. duration으로 표시된 파라미터들은 `std::duration<>`의 인스턴스여야만 합니다. 그리고 `time_point`로 표시된 파라미터들은 `std::time_point<>`의 인스턴스여야 하죠.
 
-[표4.1]
-> 스크린 샷 형태로 추가 예정
+![시간제한(timeout)을 받는 함수들](http://1drv.ms/1Xwxpxk)
 
 이제까지 condition variable, future, promises, 그리고 packaged task에 대해서 다루었습니다. 이 기능들을 사용해서 어떻게 thread들 간의 연산을 동기화할 수 있는지 큰 그림을 그려보죠.
 
 
 ## 4. 코드 단순화를 위한 연산의 동기화
-
 > Using synchronization of operations to simplify code
 
 이번 단원에서 그동안 설명했던 동기화 기능들을 사용하는 것은 당신이 동기화가 필요한 연산에 집중할 수 있도록 해줍니다.
@@ -586,7 +584,8 @@ Thread간의 데이터를 공유하는 것 보다, 각 연산(task)들에게 필
 
 함수형 프로그래밍(FP : Functional Programming)이라는 용어는 함수의 결과가 오직 그 함수에게 전달되는 매개변수(parameter)에 의해서만 결정되고, 함수 외부의 상태와는 분리되어 있는(의존하지 않는) 프로그래밍 스타일을 의미합니다.  이런 방법은 함수의 수학적 개념과 관련되어 있습니다. 그리고 이것의 의미는, 함수를 같은 인자(parameter)로 2번 호출하면, 그 결과는 완전히 똑같다는 것이죠. 이것이 C++ 표준 라이브러리에 있는 `sin`, `cos`, 그리고` sqrt`와 같은 수학적인 함수들의 속성(property)입니다. 단순한 타입들의 기본연산도 마찬가지 입니다. `3+3`, `6*9`, `1.3/4.7`처럼요. 순수한(pure) 함수의 효과는 온전히 반환 값으로만 제한됩니다.
 
-> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기로 보입니다. - 박 동하
+> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기로 보입니다. 
+> - 박 동하
 
 이렇게 되면 생각하기 쉬워집니다. 특히 동시성(concurrency)이 개입할때 그렇죠. 왜냐하면 공유 메모리와 관련된 (3장에서 다루었던) 대부분의 문제들이 사라지니까요. 공유 데이터에 변경이 없다면, 경쟁 상태(race condition)가 사라지고, 따라서 공유 데이터를 `mutex`를 사용해서 보호할 필요도 없어집니다. 마치 병렬적인 시스템에서 프로그래밍을 하는데 점차 더 사용되고 있는 Haskell 프로그래밍 언어처럼 강력한 단순화를 보여주죠. Haskell에서 모든 함수들은 기본적으로(by default) 순수(pure)합니다. 대부분이 순수하기 때문에, 순수하지 않은(impure) 함수들은 실제로 공유 상태를 변경합니다. 그러니 어떻게 이 순수하지 않은 함수들이 어플리케이션(application)의  전체구조에 적합하게 사용될지 고려하기(reason) 쉬워지는 것이죠.
 함수형 프로그래밍의 이점들은 함수형 프로그래밍 패러다임에만 국한되지는 않습니다. 무엇보다(however), C++는 멀티 패러다임 언어이고, 프로그램을 함수형 프로그래밍 스타일로 작성하는 것이 가능합니다. C++11은  C++98에 비해 이 부분에서도 쉽죠.  
@@ -656,6 +655,8 @@ std::list<T> sequential_quick_sort(std::list<T> input)
 (8). `new_higher`값은 pivot 뒤에 위치하며, `new_lower`값은 시작부분, `pivot`앞쪽에 위치합니다.  
 
 
+![함수형 프로그래밍 스타일 재귀 정렬](http://1drv.ms/1Xwx6Ta)
+
 #### FP-스타일 병렬(parallel) Quick-Sort
 
 이 프로그램은 이미 함수형 스타일을 사용하고 있기 때문에, `future`를 사용하면 병렬화된 버전으로 전환하기가 쉽습니다. 아래쪽 코드에 나와있죠. 이 버전은 Quick-Sort 알고리즘을  `future`와 함수형 스타일을 사용해서 구현합니다.
@@ -709,7 +710,8 @@ std::list<T> parallel_quick_sort(std::list<T> input)
 > you’d create a std::packaged_task for the result of the function call, get the future from it, run it on a thread, and return the future.
 
 이렇게 하면 어떤 굉장한 장점이 있는 것은 아닙니다.(실제로도 상당한 Oversubscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
-> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다. - 박 동하
+> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다. 
+> - 박 동하
 
 이렇게 하는 것은 thread pool의 생성과 실행을 당신이 정말로 이해하고, 완전히 통제하고 싶을 때만 'std::async'보다 더 낫습니다.(in preference to)  
 
@@ -763,7 +765,8 @@ CSP의 아이디어는 단순합니다: 만약 공유 데이터가 없다면, �
 
 진정한 Communicating Sequential Process 는 공유데이터가 없습니다. 모든 통신은 메세지 큐(message queue)를 통해서 이루어지죠. 하지만, C++ 스레드들은 주소공간을 공유하기 때문에, 이 요구사항을 충족시키는 것은 불가능합니다. 여기서 규칙(discipline)이 발생합니다: 어플리케이션이나 라이브러리 작성자 말이죠. 물론 메세지 큐는 thread들의 통신을 위해서 공유되어야 합니다. 하지만 내부사항(the details)은 라이브러리 안쪽으로 숨겨져야 하죠.
 
-> 지금부터는 ATM을 사용한 예시입니다 - 박 동하  
+> 지금부터는 ATM을 사용한 예시입니다  
+> - 박 동하  
 
 잠시, ATM을 위한 코드를 구현하고 있다고 상상해봅시다. 이 코드는 돈을 인출하려는 사람과 연결된 은행과의 상호작용을 다뤄야 하죠. 카드 삽입, 메세지 출력, 키 입력, 현금 인출, 카드 반환과 같은 ATM의 물리적인 장치들도 통제해야 하죠.
 
@@ -772,6 +775,8 @@ CSP의 아이디어는 단순합니다: 만약 공유 데이터가 없다면, �
 ATM logic을 모델링 하는것은 상태머신(state machine)입니다. 각 상태에서 thread는 적합한 메세지를 기다리고, 그 메세지가 오면 다음 절차로 진행하죠. 이 진행과정은 다른 상태로 전이(transition)하는 것입니다. 그리고 다시 메세지를 기다리는, 순환(cycle)이 반복되죠. 이 상태들은 [Figure 4.3]에 보이는 간단한 구현처럼 만들어질 수 있습니다. 이 단순화된 구현에서, 시스템은 카드가 삽입되기를 기다리고 있습니다. 카드가 삽입되면, ATM 시스템은 사용자가 하나씩 PIN 번호를 하나씩 입력받습니다.  
 입력이 끝나면, PIN 번호는 인증과정을 거치죠(verified). 만약 PIN이 잘못되어있으면, 그대로 끝입니다. 그러니 카드를 사용자에게 돌려주고 카드를 삽입하길 기다리는 상태로 복원(resume)하게 됩니다. PIN이 인증되면, 진행과정(transaction)을 취소할지 인출금액을 입력할지를 기다립니다. 만약 취소(cancel)를 누르면, 그대로 끝이고, 카드를 반환합니다. 
 인출금액을 선택하면, 시스템은 현금인출하고 카드를 반환할지, "금액부족"메세지를 출력하고 카드를 돌려줄지 은행으로부터의 확인을 기다립니다. 당연한 이야기지만, 실제 ATM은 더 복잡하겠죠. 하지만 이정도면 CSP의 아이디어를 표현하기엔 충분합니다.  
+
+![단순한 ATM 상태 머신 모델](http://1drv.ms/1lOAhtM)
 
 ATM logic을 위한 상태 머신을 설계 했으니, 이것을 각 상태를 멤버함수로 표현한 클래스로 구현할 수 있습니다. 각 멤버함수는 정해진 종류의 메세지 입력을 기다리고, 메세지가 도착하면 처리합니다. 다른 상태로 전이하는 것이죠. 각 메세지 타입들은 다른 `struct`로 표현됩니다. [Listing 4.15]는 이 시스템에서 ATM logic을 단순하게 구현한 부분을 보여줍니다. main루프와 초기상태의 구현(카드 삽입을 기다리는)도 확인할 수 있죠.
 
