@@ -4,7 +4,7 @@
 > * 김 선민 |  | <sunmini@gmail.com>
 > * 박 동하 |  [Park  Dong Ha](https://github.com/luncliff "github profile") | <luncliff@gmail.com> 
 
-현재 번역은 '진행 중'입니다. 후반부에서 appendix C에 대한 참조가 있었습니다. 사진을 추가하면서 코드를 작성해 같이 추가할 예정입니다.
+후반부에서 appendix C에 대한 참조가 있었습니다. 사진을 추가하면서 코드를 작성해 같이 추가할 예정입니다.
 
 ---
 
@@ -62,7 +62,7 @@ C++ 표준 라이브러리는 2개의 조건 변수  `std::condition_variable`, 
 ## 2. future를 사용한 1회성 이벤트 대기
 
 > Section 4.2 : Waiting for One-off events with futures  
-> On-work
+
 
 이런 경우를 생각해보죠. 당신은 비행기를 타고 해외로 휴가를 가는 중입니다. 공항에 도착하면 다양한 탑승수속이(check-in procedures) 있죠. 비행기에 탑승하기 전까지 시간을 어떻게 보내든 아무런 문제도 없습니다. 하지만 비행기는 한번 뿐입니다. 놓치면, 그 다음은 없죠.
 
@@ -71,14 +71,14 @@ C++ 표준 라이브러리는 이런 종류의 1회성 이벤트를 `future`라�
 C++ 표준 라이브러리에서 future는 2 종류로 나뉩니다. `<future>` 라이브러리 헤더에 2개의 템플릿 클래스로 선언되어있죠 : unique futures(`std::future<>`)와 shared future(`std::shared_future<>`). 이 future들은 `std::unique_ptr`과 `std::shared_ptr`을 따라서 만든 것입니다. `std::future`의 인스턴스는 관련된 이벤트를 표현하는 하나의, 유일한 인스턴스입니다. 반면, `std::shared_future`는 하나의 같은 이벤트에 대해서, 여러 인스턴스를 표현하는(refer) 것이죠. 이 경우, 지정된 이벤트가 발생하면 `shared_future`의 모든 인스턴스는 동시에 ready 상태가 되고, 이벤트와 관련된 데이터에 접근하게 됩니다. 
 >  In the latter case, all the instances will become ready at the same time, and they may all access any data associated with the event.  
 
-이 연관 데이터들이 바로 future가 템플릿인 이유입니다. `std::unique_ptr`, `std::shared_ptr`처럼, 템플릿 매개변수(parameter)는 연관 데이터의 타입입니다. `std::future<void>`와 `std::shared_future<void>`는 연관데이터가 없다는 것을 실체화(specialize)한 것이죠. 비록 future들이 thread들 간의 통신에 사용되긴 하지만, future 객체 자신들은 동기화된 접근을 제공하지 않습니다. 만약 다수의 thread들이 하나의 future 객체에 접근해야 한다면, 3장에서 언급한 것처럼 mutex나 다른 동기화 메커니즘을 사용해 future를 보호해야 합니다. 하지만, 다수의 thread들이 각자의 `std::shared_future<>` 복사본(copy)에 동기화 없이 접근할 수도 있다는 것을 4.2.5에서 보게 될 것입니다. 
+이 연관 데이터들이 바로 future가 템플릿인 이유입니다. `std::unique_ptr`, `std::shared_ptr`처럼, 템플릿 매개변수(parameter)는 연관 데이터의 타입입니다. `std::future<void>`와 `std::shared_future<void>`는 연관데이터가 없다는 것을 실체화(specialize)한 것이죠. 비록 `future`들이 thread들 간의 통신에 사용되긴 하지만, `future` 객체 자신들은 동기화된 접근을 제공하지 않습니다. 만약 다수의 thread들이 하나의 future 객체에 접근해야 한다면, 3장에서 언급한 것처럼 mutex나 다른 동기화 메커니즘을 사용해 future를 보호해야 합니다. 하지만, 다수의 thread들이 각자의 `std::shared_future<>` 복사본(copy)에 동기화 없이 접근할 수도 있다는 것을 4.2.5에서 보게 될 것입니다. 
 
 1회성 이벤트의 기초중의 기초는, 계산(calculation)의 결과는 백그라운드에서 진행된다는 것입니다.  2장 에서 `std::thread`는 진행한 작업의 결과물을 반환하는 쉬운 방법을 제공하지 않는 다는 것을 봤을 것입니다. 그리고 약속하건대, future를 사용해서 이 문제가 어떻게 해결되는지 4장에서 보게 될 겁니다. 이제 어떻게 하는지 봅시다.
 
 ### 백그라운드 작업으로부터 값을 받기
 > Returning values from background tasks   
 
-이런 가정을 해봅시다. 당장 값이 필요하진 않지만, 긴 시간 후에 유용한 결과를 도출하는 계산(calculation)이 있다고 말입니다. 당신은 더글라스 애덤스가 [삶, 대학, 그리고 모든것에 대한 답]에서 언급한 예시를 반박하는 방법을 찾았을 수도 있겠죠. 당신은 새 thread가 그 계산을 수행하도록 할 수 있지만, 그 방법은 당신이 스레드가 결과를 전송하도록 관리해줘야 한다는 것을 의미합니다. 왜냐하면 `std::thread`는 그렇게 결과를 전송하는 직접적인 메커니즘을 제공하지 않기 때문이죠. 바로 이 부분에서 `std::async`라는 함수 템플릿 (마찬가지로 `<future>` 헤더에 선언되어 있는)이 사용됩니다.
+이런 가정을 해봅시다. 당장 값이 필요하진 않지만, 긴 시간 후에 유용한 결과를 도출하는 계산(calculation)이 있다고 말입니다. 당신은 새 thread가 그 계산을 수행하도록 할 수 있지만, 그 방법은 당신이 스레드가 결과를 전송하도록 관리해줘야 한다는 것을 의미합니다. 왜냐하면 `std::thread`는 그렇게 결과를 전송하는 직접적인 메커니즘을 제공하지 않기 때문이죠. 바로 이 부분에서 `std::async`라는 함수 템플릿 (마찬가지로 `<future>` 헤더에 선언되어 있는)이 사용됩니다.
 
 `std::async`는 당장 값이 필요하지는 않은, 비동기적인 작업을 시작하기 위해 사용됩니다. `std::async`는 당신에게 `std::thread` 객체가 아니라, `std::future` 객체를 반환합니다.이 `future` 객체는 결과적으로 함수의 반환값을 저장하고 있죠. 값이 필요해지만, 당신은 단순하게 `future`객체에서 `get()` 함수를 호출하기만 하면 됩니다. 그리고 이 `get()` 함수를 수행한 스레드는 `future` 객체가 `ready`상태가 되고 값을 반환할 때까지 블록되어 대기하게 되죠. 아래의 코드는 간단한 예시를 보여줍니다.
 
@@ -188,11 +188,12 @@ f7.wait();
 ### future와 작업 연관시키기  
 > Associating a task with a future  
 
-std::packaged_task<> 는 future를 호출가능한 객체나 함수와 묶습니다(tie). std::packaged_task<>객체가 호출되면, 이 객체는 연관된 함수나 호출가능한 객체를 호출한 뒤, 반환값이 저장되면 future객체를 ready상태로 만듭니다. 이런 동작은 스레드 풀(9장을 확인하세요) 또는 다른 작업관리 체계(scheme)를 만드는 기초로 사용될 수 있죠. 예컨대 각 작업을 개별 thread에게 맡기고, 각각의 백그라운드 스레드에서 작업을 순차적으로 진행하는 것이죠. 만약 많은 연산이 작은 작업들로 분할될 수 있다면, 그 각각의 분할된 작업들은 std::packaged_task<> 인스턴스로 감쌀 수 있습니다. 그 다음엔 그 인스턴스를 작업 스케줄러나 스레드 풀에 전달하는 겁니다. 이러면 작업의 구체적인 내용들이 추상화 되죠; 스케줄러는 개별적인 함수들이 아니라 단순하게 std::packaged_task<> 인스턴스만 관리하게 됩니다.
+`std::packaged_task<>`는 `future`를 호출가능한 객체나 함수와 묶습니다(tie). `std::packaged_task<>`객체가 호출되면, 이 객체는 연관된 함수나 호출가능한 객체를 호출한 뒤, 반환값이 저장되면 `future`객체를 `ready`상태로 만듭니다. 이런 동작은 스레드 풀(9장을 확인하세요) 또는 다른 작업관리 체계(scheme)를 만드는 기초로 사용될 수 있죠. 예컨대 각 작업을 개별 thread에게 맡기고, 각각의 백그라운드 스레드에서 작업을 순차적으로 진행하는 것이죠. 만약 많은 연산이 작은 작업들로 분할될 수 있다면, 그 각각의 분할된 작업들은 `std::packaged_task<>` 인스턴스로 감쌀 수 있습니다. 그 다음엔 그 인스턴스를 작업 스케줄러나 스레드 풀에 전달하는 겁니다. 이러면 작업의 구체적인 내용들이 추상화 되죠; 스케줄러는 개별적인 함수들이 아니라 단순하게 `std::packaged_task<>` 인스턴스만 관리하게 됩니다.
 
-std::packaged_task<> 클래스 템플릿에서 템플릿 파라미터는 함수의 시그니처(function signature)입니다. 매개변수를 받지 않고 반환값도 없는 함수처럼 void()이거나, 비-상수 레퍼런스와 double형 포인터를 전달받고 int값을 반환하는 함수처럼 int(std::string&, double*)일 수있죠. 당신이 std::packaged_task의 인스턴스를 생성할 때, 당신이 넘겨주는  함수나 호출가능한 객체는 반드시 지정된 매개변수를 받아들이고, 지정된 반환 타입으로 형변환가능한(convertible) 타입을 반환해야 합니다. 타입이 정확히 맞을 필요는 없습니다; int매개변수를 받아 float를 반환하는 함수로부터 std::packaged_task<double(double)>를 생성할수도 있습니다. 이 타입들을 묵시적으로 변환가능하니까요.
+`std::packaged_task<>` 클래스 템플릿에서 템플릿 파라미터는 함수의 시그니처(function signature)입니다. 매개변수를 받지 않고 반환값도 없는 함수처럼 void()이거나, 비-상수 레퍼런스와 double형 포인터를 전달받고 int값을 반환하는 함수처럼 `int ( std::string&,  double* )`일 수있죠. 당신이 `std::packaged_task`의 인스턴스를 생성할 때, 당신이 넘겨주는  함수나 호출가능한 객체는 반드시 지정된 매개변수를 받아들이고, 지정된 반환 타입으로 형변환가능한(convertible) 타입을 반환해야 합니다. 타입이 정확히 맞을 필요는 없습니다; int매개변수를 받아 float를 반환하는 함수로부터 `std::packaged_task<double(double)>`를 생성할수도 있습니다. 이 타입들을 묵시적으로 변환가능하니까요.
 
-지정된 함수 시그니처 반환 타입은 get_future() 멤버함수로부터 std::future<> 타입이 반환되도록 합니다. 반면에, 함수 시그니처의 인자들은 packaged task의 함수 호출 연산자의 시그니처를 지정하는데 사용됩니다. 예를 들어 보죠. std::packaged_task<string::string(std::vector<char>*,int)>의 부분적인 정의를 적어보면 이렇습니다.
+지정된 함수 시그니처 반환 타입은 `get_future()` 멤버함수로부터 `std::future<>` 타입이 반환되도록 합니다. 반면에, 함수 시그니처의 인자들은 packaged task의 함수 호출 연산자의 시그니처를 지정하는데 사용됩니다.   
+예를 들어 보죠. `std::packaged_task< string::string( std::vector<char>*, int) >`의 부분적인 정의를 적어보면 이렇습니다.
 
 
 ```C++
@@ -211,12 +212,7 @@ public:
 }
 
 ```
-`std::packaged_task` 객체는 그러니 호출 가능한 객체이고, `std::function` 객체로 감쌀 수 있습니다. `std::function`으로 감쌀 수 있으니 `std::thread`로 스레드 함수처럼 넘겨줄 수 있죠. 호출 가능한 객체를 요구하는 함수로 넘겨지거나, 직접적으로 호출될수도 있습니다.   
-
-> 이에 관련된 예시로 POSIX 시그널 핸들러와 앞서 언급한 std::async()를 예시로 들 수 있을 것 같습니다.   
-> - 박 동하  
-
-`std::packaged_task`가 함수 객체로서 호출되면, 인자들은 함수호출 연산자를 통해서 보유중인(contained) 함수로 전달됩니다. 그리고 결과는 `std::future`에 비동기적으로 저장되어, `get_future()` 함수를 통해서 획득할 수 있죠. 그러니 당신은 `std::packaged_task` 로 작업을 감싸놓고, `future`를 획득하면 됩니다. `future`를 가져오기 전에 `std::packaged_task`객체를 어딘가에서 호출되도록 해야하겠죠. 당신이 결과값을 필요로 하면, 당신은 `future`가 `ready`가 될 때까지 대기합니다. 아래의 예시는 이 동작을 보여줍니다.
+`std::packaged_task` 객체는 그러니 호출 가능한 객체이고, `std::function` 객체로 감쌀 수 있습니다. `std::function`으로 감쌀 수 있으니 `std::thread`로 스레드 함수처럼 넘겨줄 수 있죠. 호출 가능한 객체를 요구하는 함수로 넘겨지거나, 직접적으로 호출될수도 있습니다. `std::packaged_task`가 함수 객체로서 호출되면, 인자들은 함수호출 연산자를 통해서 보유중인(contained) 함수로 전달됩니다. 그리고 결과는 `std::future`에 비동기적으로 저장되어, `get_future()` 함수를 통해서 획득할 수 있죠. 그러니 당신은 `std::packaged_task` 로 작업을 감싸놓고, `future`를 획득하면 됩니다. `future`를 가져오기 전에 `std::packaged_task`객체를 어딘가에서 호출되도록 해야하겠죠. 당신이 결과값을 필요로 하면, 당신은 `future`가 `ready`가 될 때까지 대기합니다. 아래의 예시는 이 동작을 보여줍니다.
 
 
 #### thread들 간의 작업 전달(이전)
@@ -301,10 +297,6 @@ GUI 스레드로 메세지를 보내는 코드는 그 다음엔 그 메세지에
 이 예시는 작업을 위해 `std::packaged_task<void()>`를 사용합니다. 이 경우에 감싸지는 함수나 호출가능한 객체는 어떤 매개변수도 받지 않고, 반환값도 없죠. (만약 무엇인가를 반환한다면, 그 반환값은 버려집니다.) 이것은 가능한 가장 단순한 작업입니다. 하지만, 앞서 보셨듯이, `std::packaged_task`는 더 복잡한 상황에서도 사용될 수 있습니다- 다른 함수 시그니처를 템플릿 매개변수로 지정함으로써, 반환 타입을 바꿀수 있습니다. (그리고 그 반환 타입은 `future`의 연관된 상태에 *저장된 데이터*의 타입이죠.) 그리고 함수 호출 연산자의 인자 타입들 또한 바꿀 수 있습니다. 이 예시코드는 쉽게 확장될 수 있습니다. GUI 스레드에서 수행되는 작업들이 인자를 받거나, 단순히 완료 지시자(completion indicator)가 아니라 `std::future`안에 있는 값을 반환할 수 도 있습니다.
 
 단순한 함수로 표현될 수 없거나, 결과가 여러 곳에서 올 수 있는 작업들은 어떨까요? 이러한 경우들은 `future`를 생성하는 3번째 방법으로 해결할 수 있습니다: `std::promise` 를 사용해서 명시적으로 값을 정하는(set) 것이죠.
-
-> 이 부분이 시작하기 전에 `std::packaged_task<>`는 `std::promise` 보다 좀 더 추상화된 방법이라고 언급했었습니다. 좀 더 상세한 컨트을 위해서 `std::promise`의 사용이 제시됩니다.
-> - 박 동하  
-
 
 ### (std::)promise 사용하기
 > Making (std::)promises  
@@ -429,17 +421,15 @@ some_promise.set_exception( std::copy_exception( std::logic_error("foo ") ) );
 ### 다수의 thread로부터의 접근대기
 > Waiting from multiple threads   
 
-![데이터 경쟁을 피하기 위한 다수의 std::shared_future 객체들의 사용](https://onedrive.live.com/redir?resid=94CF05740BEDC7FC!4411&authkey=!ALfCFstSTic0xuw&v=3&ithint=photo%2cjpg)
+![데이터 경쟁을 피하기 위한 다수의 std::shared_future 객체들의 사용](http://i.imgur.com/oRSf8GM.jpg)
      
 
 ## 3. 시간 제한을 이용한 대기
-
 > Section 4.3 : Waiting with a time limit  
-> 교정 대기 중
 
 앞서 언급한 블럭 함수들은 이벤트가 발생할때까지 스레드를 무기한 정지시킵니다. 대부분의 경우 이건 문제가 되지 않죠. 하지만 몇몇 경우에, 얼마나 기다릴 것인가 라는 시간제한을 두고 싶을 수 있을 겁니다. 이런 기능이 있다면 "난 아직 살아있어" 같은 형태의 프로세스 상호간 메세징이나, 유저가 기다리는 것을 포기하고 Cancel버튼을 눌렀을때 종료시키는 것도 가능할 겁니다.
 
-timeout(시간제한)을 두는데는 2가지 방법이 있습니다. 일정한 시간동안 대기하는 duration-based 시간제한과, 또는 특정한 시점까지 대기하는 absolute 시간제한이죠. 대부분의 waiting 함수들은 다양한 형태로 두 시간제한을 다룰 수 있게 해줍니다. `_for`로 끝나는 함수는 duration-based timeout 이고, `_until`로 끝나면 absolute timeout이죠.
+timeout(시간제한)을 두는데는 2가지 방법이 있습니다. 일정한 시간동안 대기하는 기간중심(duration-based) 시간제한과, 또는 특정한 시점까지 대기하는 absolute 시간제한이죠. 대부분의 waiting 함수들은 다양한 형태로 두 시간제한을 다룰 수 있게 해줍니다. `_for`로 끝나는 함수는 duration-based timeout 이고, `_until`로 끝나면 절대 시간제한(absolute timeout)입니다.
 
 예컨대, `std::condition_variable`이 두 가지의 재정의된(overload) 버전을 가지고 있다고 해봅시다. `wait()`을 오버로드한 `wait_for()`와, `wait_until()`로 말이죠. 이 함수들에는 전제(supplied predicate)가 있어서, 기한이 다되거나, 지정된 시점에 도달하거나, 가짜(spurious) wakeup이 발생하면 이 전제를 확인합니다.  전제조건을 검사한 결과가 true일 때만 반환하게 되죠.
 
@@ -455,7 +445,7 @@ C++ 표준 라이브러리에서, clock은 시간정보를 표현하는데 사�
 
 현재시각은 정적 멤버함수인 now()를 호출해서 얻을 수 있습니다. 가령, `std::chrono::system_clock::now()`는 `system_clock`의 현재시간을 반환하죠. 이 시점(time point)의 타입은 `time_point` 멤버로 정해져 있습니다. 그러니 `some_clock::now()`의 타입은 `some_clock::time_point` 인거죠.
 
-> tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다. - 박 동하
+> tick을 문맥상의 의미인 '시간 측정'으로 번역하였습니다.   
 
 측정 주기(tick period)는 '초'단위의 '분수'로 정의됩니다. 이 분수는 clock의 period멤버 typedef에 전달되죠. 가령, 초당 25회 측정되는 시계의 주기는 `std::ratio<1,25>`로 표기됩니다. 반면에 2.5초마다 1회 측정되는 경우는 `std::ratio<5,2>`로 표시되죠. 만약 측정 주기가 실행시간(runtime)까지 알 수 없거나, 프로그램(Application)의 실행 도중에 달라질 수 있으면, 측정 주기(tick period)는 가능한 가장 짧은 측정 주기의 평균값으로 결정됩니다. 또는 라이브러리의 작성자가 적합하다고 지정한 값을 가지게 되죠. 관측된(observed) 측정 주기가 정의된 주기와 일치한다는 것은 보장할 수 없습니다.
 
@@ -568,7 +558,7 @@ timeout을 사용하는 가장 단순한 사용법은, 특정 thread의 프로�
 
 물론, timeout의 기능이 sleeping만 있는 것은 아니죠.  이미 봤었지만 future와 condition variable과 timeout을 같이 쓸 수 있습니다.  심지어 뮤텍스로 락을 거는 것도 (뮤텍스가 지원한다면) timeout을 이용해서 할 수 있었죠. 일반적인 `std::mutex`와 `std::recursive_mutex`는 잠금시에 timeout을 지원하지 않습니다. 하지만 `std::timed_mutex`는 지원하죠. `std::recursice_timed_mutex`도 지원합니다. 이 두 타입들은 `try_lock_for()`와 `try_lock_until()` 멤버함수를 지원하고 임의의 기간이나 시점까지 잠금을 얻으려고 하죠. 표 4.1은 C++ 표준 라이브러리에서 timeout을  사용할 수 있는 함수들을 보여줍니다. duration으로 표시된 파라미터들은 `std::duration<>`의 인스턴스여야만 합니다. 그리고 `time_point`로 표시된 파라미터들은 `std::time_point<>`의 인스턴스여야 하죠.
 
-![시간제한(timeout)을 받는 함수들](http://1drv.ms/1Xwxpxk)
+![시간제한(timeout)을 받는 함수들](http://i.imgur.com/YvR5dzv.jpg)
 
 이제까지 condition variable, future, promises, 그리고 packaged task에 대해서 다루었습니다. 이 기능들을 사용해서 어떻게 thread들 간의 연산을 동기화할 수 있는지 큰 그림을 그려보죠.
 
@@ -584,8 +574,8 @@ Thread간의 데이터를 공유하는 것 보다, 각 연산(task)들에게 필
 
 함수형 프로그래밍(FP : Functional Programming)이라는 용어는 함수의 결과가 오직 그 함수에게 전달되는 매개변수(parameter)에 의해서만 결정되고, 함수 외부의 상태와는 분리되어 있는(의존하지 않는) 프로그래밍 스타일을 의미합니다.  이런 방법은 함수의 수학적 개념과 관련되어 있습니다. 그리고 이것의 의미는, 함수를 같은 인자(parameter)로 2번 호출하면, 그 결과는 완전히 똑같다는 것이죠. 이것이 C++ 표준 라이브러리에 있는 `sin`, `cos`, 그리고` sqrt`와 같은 수학적인 함수들의 속성(property)입니다. 단순한 타입들의 기본연산도 마찬가지 입니다. `3+3`, `6*9`, `1.3/4.7`처럼요. 순수한(pure) 함수의 효과는 온전히 반환 값으로만 제한됩니다.
 
-> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기로 보입니다. 
-> - 박 동하
+> Side effect를 최소화하는 함수들로 프로그램을 구성해야 한다는 이야기로 보입니다.  
+
 
 이렇게 되면 생각하기 쉬워집니다. 특히 동시성(concurrency)이 개입할때 그렇죠. 왜냐하면 공유 메모리와 관련된 (3장에서 다루었던) 대부분의 문제들이 사라지니까요. 공유 데이터에 변경이 없다면, 경쟁 상태(race condition)가 사라지고, 따라서 공유 데이터를 `mutex`를 사용해서 보호할 필요도 없어집니다. 마치 병렬적인 시스템에서 프로그래밍을 하는데 점차 더 사용되고 있는 Haskell 프로그래밍 언어처럼 강력한 단순화를 보여주죠. Haskell에서 모든 함수들은 기본적으로(by default) 순수(pure)합니다. 대부분이 순수하기 때문에, 순수하지 않은(impure) 함수들은 실제로 공유 상태를 변경합니다. 그러니 어떻게 이 순수하지 않은 함수들이 어플리케이션(application)의  전체구조에 적합하게 사용될지 고려하기(reason) 쉬워지는 것이죠.
 함수형 프로그래밍의 이점들은 함수형 프로그래밍 패러다임에만 국한되지는 않습니다. 무엇보다(however), C++는 멀티 패러다임 언어이고, 프로그램을 함수형 프로그래밍 스타일로 작성하는 것이 가능합니다. C++11은  C++98에 비해 이 부분에서도 쉽죠.  
@@ -655,7 +645,7 @@ std::list<T> sequential_quick_sort(std::list<T> input)
 (8). `new_higher`값은 pivot 뒤에 위치하며, `new_lower`값은 시작부분, `pivot`앞쪽에 위치합니다.  
 
 
-![함수형 프로그래밍 스타일 재귀 정렬](http://1drv.ms/1Xwx6Ta)
+![함수형 프로그래밍 스타일 재귀 정렬](http://i.imgur.com/Zfmq6A2.jpg)
 
 #### FP-스타일 병렬(parallel) Quick-Sort
 
@@ -709,9 +699,8 @@ std::list<T> parallel_quick_sort(std::list<T> input)
 `std::async()`를 사용하기 보다, `std::packaged_task`와 `std::thread`를 간단하게 wrapper한 당신만의 `spawn_task()`를 쓸 수도 있을 겁니다. 4.14에 나와있는 것 처럼 말이죠. 함수를 실행(call)하기 위해 'std::packaged_task'를 만들고, thread위에서 실행하는 것이죠. 그리고 future를 반환하게 합니다.
 > you’d create a std::packaged_task for the result of the function call, get the future from it, run it on a thread, and return the future.
 
-이렇게 하면 어떤 굉장한 장점이 있는 것은 아닙니다.(실제로도 상당한 Oversubscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
-> 앞서 chapter 2 에서 언급되었듯, oversubscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다. 
-> - 박 동하
+이렇게 하면 어떤 굉장한 장점이 있는 것은 아닙니다.(실제로도 상당한 Over-subscription을 가져올 가능성이 있죠.) 하지만, 이 방법은 더 복잡한(sophisticated) 구현으로 넘어가기(migrate) 위한 기반을 다져놓을(pave) 수 있습니다. 여기서 복잡한 방법이라고 한다면, task를 큐(queue)에 추가하면서 여러 Worker thread의 풀(pool)에서 돌아가도록 하는 것을 의미합니다. thread pool에 대해서는 9장에서 알아볼 겁니다. 
+> 앞서 chapter 2 에서 언급되었듯, Over-subscription은 하드웨어가 지원할 수 있는 병렬성(concurrency)보다 더 많은 프로그램 상의 thread가 존재하는 것을 의미합니다.   
 
 이렇게 하는 것은 thread pool의 생성과 실행을 당신이 정말로 이해하고, 완전히 통제하고 싶을 때만 'std::async'보다 더 낫습니다.(in preference to)  
 
@@ -752,21 +741,17 @@ std::future<std::result_of<F(A&&)>::type>
 
 
 ### 메세지 전달을 통해서 연산 동기화하기
-
-> On-work  
+> Synchronizing operations with message passing
 
 CSP의 아이디어는 단순합니다: 만약 공유 데이터가 없다면, 각 thread는 완전히 독립적이고, 순수하게 전달받는 메세지에 의해서만 반응하여 동작하죠. 그러니 각 thread는 사실상 상태머신(state machine)인 겁니다: 메세지를 받으면, 그 thread는 어떤 방법으로 상태를 갱신하고 다른 thread들에게 메세지를 보낼수도 있습니다. 이런 과정들이 초기 상태(initial state)에 따라서 수행되는(performed) 것이죠. 이런 thread들을 작성하는 한 방법은, 이런 thread들을 규칙화(formalize)하고, 유한 상태 머신(Finite State Machine) 모델을 구현하는 것입니다. 
 
-> 유한 상태 기계(Finite State Machine)  
->   : https://ko.wikipedia.org/wiki/%EC%9C%A0%ED%95%9C_%EC%83%81%ED%83%9C_%EA%B8%B0%EA%B3%84  
+> 유한 상태 기계(Finite State Machine):   
+> https://ko.wikipedia.org/wiki/%EC%9C%A0%ED%95%9C_%EC%83%81%ED%83%9C_%EA%B8%B0%EA%B3%84  
 
 
 하지만 이 방법만 있는 것은 아닙니다; 상태머신은 어플리케이션의 구조에 내재(implicit)되어 있을수도 있습니다. 이 방법에서는 프로그램의 주어진 상황에서 동작에 대한 명확한 명세(exact behavioral requirements)와 프로그래밍 팀의 기량이 있다면 어떤 시나리오가 주어져도 더 나은 수행을 보여주죠.(works better) 각 thread를 어떻게 구현하든, 독립적인 프로세스로 분리하는 것은 공유데이터의 병렬성으로 인한 복잡함을 굉장히 덜어주고, 따라서 프로그래밍도 쉬워집니다. 버그도 줄어들죠.
 
-진정한 Communicating Sequential Process 는 공유데이터가 없습니다. 모든 통신은 메세지 큐(message queue)를 통해서 이루어지죠. 하지만, C++ 스레드들은 주소공간을 공유하기 때문에, 이 요구사항을 충족시키는 것은 불가능합니다. 여기서 규칙(discipline)이 발생합니다: 어플리케이션이나 라이브러리 작성자 말이죠. 물론 메세지 큐는 thread들의 통신을 위해서 공유되어야 합니다. 하지만 내부사항(the details)은 라이브러리 안쪽으로 숨겨져야 하죠.
-
-> 지금부터는 ATM을 사용한 예시입니다  
-> - 박 동하  
+진정한 Communicating Sequential Process 는 **공유데이터가 없습니다**. 모든 통신은 메세지 큐(message queue)를 통해서 이루어지죠. 하지만, C++ 스레드들은 주소공간을 공유하기 때문에, 이 요구사항을 충족시키는 것은 불가능합니다. 여기서 규칙(discipline)이 발생합니다: 어플리케이션이나 라이브러리 작성자 말이죠. 물론 메세지 큐는 thread들의 통신을 위해서 공유되어야 합니다. 하지만 내부사항(the details)은 라이브러리 안쪽으로 숨겨져야 하죠.
 
 잠시, ATM을 위한 코드를 구현하고 있다고 상상해봅시다. 이 코드는 돈을 인출하려는 사람과 연결된 은행과의 상호작용을 다뤄야 하죠. 카드 삽입, 메세지 출력, 키 입력, 현금 인출, 카드 반환과 같은 ATM의 물리적인 장치들도 통제해야 하죠.
 
@@ -776,7 +761,7 @@ ATM logic을 모델링 하는것은 상태머신(state machine)입니다. 각 �
 입력이 끝나면, PIN 번호는 인증과정을 거치죠(verified). 만약 PIN이 잘못되어있으면, 그대로 끝입니다. 그러니 카드를 사용자에게 돌려주고 카드를 삽입하길 기다리는 상태로 복원(resume)하게 됩니다. PIN이 인증되면, 진행과정(transaction)을 취소할지 인출금액을 입력할지를 기다립니다. 만약 취소(cancel)를 누르면, 그대로 끝이고, 카드를 반환합니다. 
 인출금액을 선택하면, 시스템은 현금인출하고 카드를 반환할지, "금액부족"메세지를 출력하고 카드를 돌려줄지 은행으로부터의 확인을 기다립니다. 당연한 이야기지만, 실제 ATM은 더 복잡하겠죠. 하지만 이정도면 CSP의 아이디어를 표현하기엔 충분합니다.  
 
-![단순한 ATM 상태 머신 모델](http://1drv.ms/1lOAhtM)
+![단순한 ATM 상태 머신 모델](http://i.imgur.com/JffKLjJ.jpg)
 
 ATM logic을 위한 상태 머신을 설계 했으니, 이것을 각 상태를 멤버함수로 표현한 클래스로 구현할 수 있습니다. 각 멤버함수는 정해진 종류의 메세지 입력을 기다리고, 메세지가 도착하면 처리합니다. 다른 상태로 전이하는 것이죠. 각 메세지 타입들은 다른 `struct`로 표현됩니다. [Listing 4.15]는 이 시스템에서 ATM logic을 단순하게 구현한 부분을 보여줍니다. main루프와 초기상태의 구현(카드 삽입을 기다리는)도 확인할 수 있죠.
 
@@ -840,25 +825,21 @@ public:
 };
 ```
 
-앞서 언급한 것처럼, 여기에 표현된 구현(implementation)은 ATM에서 요구되는 실제 절차(real logic)보다  단순화한 것입니다. 하지만 당신은 메세지-전달 스타일 프로그래밍이 어떤 것인지 알려주고 있죠. 동시성(concurrency)과 동기화(synchronization) 문제(issue)는 생각할 필요가 없습니다. 단순히 어떤 상태에서 어떤 메세지를 전달받고, 어떤 메세지를 전달할 것인가를 고려하면 되죠.
+앞서 언급한 것처럼, 여기에 표현된 구현(implementation)은 ATM에서 요구되는 실제 절차(real logic)보다  단순화한 것입니다. 하지만 당신은 메세지-전달 스타일 프로그래밍이 어떤 것인지 알려주고 있죠. 동시성(concurrency)과 동기화(synchronization) 문제(issue)는 생각할 필요가 없습니다. 단순히 어떤 상태에서 어떤 메세지를 전달받고, 어떤 메세지를 전달할 것인가를 고려하면 됩니다. 이 ATM logic을 위한 상태머신은 단일 스레드에서 동작합니다. 은행과의 상호작용이나 터미널 인터페이스 같은 시스템의 다른 부분들은 다른 독립된 스레드에서 동작하죠. 이런 스타일의 프로그램 설계는 Actor model이라고 불립니다. (시스템에는 별개의 thread에서 동작하는 여러 actor들이 존재하고, 이 actor들이 다른 actor들에게 메세지를 보내면서 작업을 수행하는 것이죠. message를 통해서 직접 전달되는 것 이외에 공유되는 상태는 없습니다.)
 
-The state machine for this ATM logic runs on a single
-thread, with other parts of the system such as the interface to the bank and the terminal
-interface running on separate threads.
+(5). 실행은 run() 멤버함수에서 시작합니다.   
+(6). 이 때 초기상태로 run()함수는 waiting_for_card로 지정되어 있습니다.   
+(7). 그리고 현재 상태가 어떻든 간에, 반복적으로 멤버함수를 실행시킵니다.   
 
-이런 스타일의 프로그램 설계는 Actor model이라고 불립니다. (시스템에는 별개의 thread에서 동작하는 여러 actor들이 존재하고, 이 actor들이 다른 actor들에게 메세지를 보내면서 작업을 수행하는 것이죠. message를 통해서 직접 전달되는 것 이외에 공유되는 상태는 없습니다.)
+상태함수들은 ATM 클래스의 단순한 멤버함수입니다.  
+(1). `waiting_for_card` 상태함수 또한 단순합니다 :   
+(2). 인터페이스로 "카드를 넣어주세요" 메세지를 보여주도록 하면서  
+(3). 처리할 메세지가 오기를 기다리는 것이죠.  
 
-Execution starts with the run() member function (5), which sets the initial state to waiting_for_card (6)  
-and then repeatedly executes the member function representing the current state (whatever it is) (7).  
+(4). 여기서 처리될수 있는 유일한 메세지는 `card_inserted` 메세지입니다. 람다 함수로 처리하고 있죠.  
+당신은 메세지 처리함수(the handle function)로 어떤 함수나 함수 객체를 넘겨줄 수 있습니다. 하지만 이와 같은 단순한 경우라면, 람다 함수를 쓰는게 가장 쉬운 방법이죠. handle() 함수가 wait()함수 뒤쪽에 연쇄적으로 호출되는 것을(call is chained) 눈여겨 보세요; 만약 수신한 메세지가 지정된 타입과 맞지 않으면, 그냥 버려집니다. 그리고 수신한 스레드는 다시 대기합니다.  
 
-The state functions are simple member functions of the atm class. The waiting_for_card state function (1) is also simple:  
-it sends a message to the interface to display a “waiting for card” message (2)  
-and then waits for a message to handle (3).  
-The only type of message that can be handled here is a card_inserted message, which you handle with a lambda function (4).  
-You could pass any function or function object to the handle function, but for a simple case like this, it’s easiest to use a lambda. Note that the handle() function call is chained onto the wait() function; if a message is received that doesn’t match the specified type, it’s discarded, and the thread continues to wait until a matching message is received.
-
-
-람다 함수 자체는 단순히 카드로부터 계좌번호를 받아(catch) 멤버 변수로 저장합니다. 이 과정에서 현재 PIN 번호를 지워버리고, 사용자로부터 PIN번호를 받기 위해서 하드웨어로 메세지를 보내죠. 그 다음에 `getting PIN`상태로 전이합니다. 한번 메세지 핸들러가 완료되면, 그 상태함수는 복귀하고, main 루프는 다음 상태 함수를 호출합니다.(7)
+(7). 람다 함수 자체는 단순히 카드로부터 계좌번호를 받아(catch) 멤버 변수로 저장합니다. 이 과정에서 현재 PIN 번호를 지워버리고, 사용자로부터 PIN번호를 받기 위해서 하드웨어로 메세지를 보내죠. 그 다음에 `getting PIN`상태로 전이합니다. 한번 메세지 핸들러가 완료되면, 그 상태함수는 복귀하고, main 루프는 다음 상태 함수를 호출합니다.
 
 `getting_pin`상태 함수는 [Figure 4.3]에서 표현된 것처럼 3가지 메세지를 다뤄야 하기 때문에 조금 더 복잡합니다. 아래쪽에서 확인해보죠.
 
