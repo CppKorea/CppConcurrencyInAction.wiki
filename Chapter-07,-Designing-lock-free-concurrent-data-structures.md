@@ -1,9 +1,55 @@
 Chapter 07, Designing lock-free concurrent data structures
+
+이 챕쳐에서는 아래 사항들을 이야기 한다.
+- lock 를 사용하지 않고 concurrency 를 위하여 설계된 data structures 의 구현물
+- lock free data structures 에서 memory 를 관리하는 기술
+- lock free data structures 를 작성하는데 도움을 주는 간단한 가이드
+
+전 챕터에서 동시성을 위한 자료구조를 디자인하는 일반적인 방법과 그것들을 안전하게 디자인하는것에 대한 가이드를 포함한 방법을 확인 하였다. 몇몇 공통의 자료구조를 확인 하였고 공유 데이터를 보호하기 위하여 mutex 와 lock 를 사용한 구현물의 예제에 대해서도 확인하였다. 첫 몇개의 예제는 전체의 자료구조를 보호하기 위하여 하나의 mutex 를 사용하였다 그러나 마지막에는 자료구조의 몇몇의 작은부분들을 보호하기 위하여 하나 이상의 mutex 들이 사용 되었고 이것은 자료구조를 접근하는데 보다 높은 동시성이 허용 된다.
+. Mutex 는 여러개의 thread 가 race condition 이나 broken invariants 를 접하지 않고 자료구조를 안전하게 접근 할수 있는 강력한 도구 이다. 그것들을 사용하는 코드의 동작에 대한 이유는 상대적으로 간단하다. data 를 보호하는 mutex 로 lock 이 존재하는 것과 그렇지 않은 코드사이에
+
+However, it’s not all a bed of roses;
+그러나 그것은...
+
+챕터 3에서 lock 의 잘못된 사용이 어떻게 deadlock 를 발생시키지와 locking 의 범위가 진정한 동시성에 미치는 영향을 lock-based 큐 와 table lookup 하는 예제들을 통하여 확인하였다. lock없이 동시 접근에 대하여 안전한 자료구조를 작성할수 있으면 이 문제들을 피할수 있다. 그런 자료구조를 lock-free 자료구조라고 부른다. 이 챕터에서는 챕터 5에서 소개한 atomic 연산의 memory-ordering 속성이 어떻게 lock-free 자료구조를 작성하지에 대하여 알아보겠다. 그런 자료구조를 설계할때는 극도로 주의가 필요 하다. 왜나면 옳게 작성하기 힘들고 설계가 실패되는 조건이 아주 가끔 발생한다. lock-free 가 되는 자료구조가 우선을 무엇을 의미하는지에 대하여 확인하는것 부터 시작해보자. 그리고 몇몇 예제를 통하여 확인하기 전에 그것들을 사용하는 이유에 대해서 확인할것이다. 그리고 몇몇 일반적인 가이드라인에 대해 말할것이다.
+
 # Definitions and consequences
+
+mutex 나 조건변수를 사용하고, 데이터 동시화 시키는 알고리즘과 자료구조를 blocking 자료구조와 알고리즘으로 불린다. 어플리케이션은 다른 쓰레드가 수행을 완료하기 전까지 쓰레드의 실행을 멈추는 라이브리러 함수를 호출한다. 그런 라이브러리 호출은 blocking 호출이라고 한다. 쓰레드가 block 이 없어 지기 전까지 그지점을 통과해서 진행할수 없기 때문이다. 일반적으로 OS 는 다른 쓰레드의 적합한 행동으로부터 block 이 풀리기 전(mutex 을 해제 하고 조건변수를 통하여 알려주거나 future ready 로 변경을 통하여)까지는 완전히 block 된 쓰레드의 동작을 멈출것이다.  
+block 라이브러리 함수를 사용하지 않은 자료구조와 알고리즘은 non-blocking 이라고 말할수 있다. 그래서 다양한 타압의 non-blocking 자료구조에 대해서 살펴보자.
+
 ## Types of nonblocking data
+
+챕터 5로 돌아가서 스핀락으로 std::atomic_flag을 사용한 기본 mutex 를 구현하였다. 그 코드는 아래 listing 에서 다시 보여진다.
+
+```c++ listing Implementation of a spin-lock mutex using std::atomic_flag
+class spinlock_mutex
+{
+    std::atomic_flag flag;
+public:
+    spinlock_mutex() : flag( ATOMIC_FLAG_INIT )
+    {
+    }
+
+    void lock()
+    {
+        while( flag.test_and_set( std::memory_order_acquire ) );
+    }
+
+    void unlock()
+    {
+        flag.clear( std::memory_order_release );
+    }
+};
+```
+
+이 코드는 어떤 block 함수도 호출하지 않는다. lock() 함수는 test_ans_set() 함수가 false 를 반환하기 전까지 반복을 유지한다. 이것이 반복문을 도는 스핀(spins)이기 때문에 spin-lock 이라는 이름의 이유이다. 어쨋든 block 호출은 없다. 그래서 공유 데이터를 보호하기 위하여 뮤텍스를 사용한 어떤 코드도 non-blocking 이다. 그렇지만 mutex가 아직 존재하고 한번에 오직 한 쓰레드에서 lock 을 잡기 때문에 이것은 lock free 는 아니다. lock free 의 정의를 확인해보고 무슨 종류의 자료구조로 해결할수 있는지 확인해보자.  
+
 ## Lock-free data structures
 ## Wait-free data structures
 ## The pros and cons of lock-free data structures
+
+
 # Examples of lock-free data structures
 ## Writing a thread-safe stack without locks
 ## Stopping those perky leaks:managing memory in lock-free data structures
@@ -199,7 +245,7 @@ and the 7 lines of the basic lock-free stack without memory management in listin
 lock free 큐를 작성하는 것으로 이동하여, 비슷한 패턴을 볼수 있다. lock free 코드에서 복잡한 많은 것들은 메모리 관리하는 것부터 온다.  
 
 ## Writing a thread-safe queue without locks
- 큐에서의 push()와 pop() 연산은 자료구조의 다른부분을 접근하기 때문에 큐는 스택과는 약간 다른 방법으로 구현한다. 따라서 동기화해야하는 부분이 다르다. You need to ensure that changes made to one end are correctly visible to accesses at the other. 그러나 listing 6.6 에서 큐의 try_pop()의 구조는 listing 7.2 에서 lock free 스택의 pop() 과 크게 다르지 않다. 그렇기 때문에 lock free 코드는 다르지 않다는것을 충분히 알수 있다. 어떻게 하는지 한번 보자. 
+ 큐에서의 push()와 pop() 연산은 자료구조의 다른부분을 접근하기 때문에 큐는 스택과는 약간 다른 방법으로 구현한다. 따라서 동기화해야하는 부분이 다르다. You need to ensure that changes made to one end are correctly visible to accesses at the other. 그러나 listing 6.6 에서 큐의 try_pop()의 구조는 listing 7.2 에서 lock free 스택의 pop() 과 크게 다르지 않다. 그렇기 때문에 lock free 코드는 다르지 않다는것을 충분히 알수 있다. 어떻게 하는지 한번 보자.
  listing 6.6 에서 기반으로 한다면 2 노드 포인터가 필요 하다. 하나는 list 의 앞 부분이고 다른 하나는 끝 부분이다. 여러 쓰레드에서 이것들을 접근할것이고 mutex 를 사용하지 않기 위해서는 이것들은 atomic 이어야 합니다. 작은 변경 부터 시작해보자, see where it gets you. 아래에 있는 listing 에서 결과를 확인한다.
 
 Listing 7.13 A single-producer, single-consumer lock-free queue
@@ -297,7 +343,7 @@ void push( T new_value )
 {
     std::unique_ptr<T>   new_data( new T( new_value ) );
     counted_node_ptr     new_next;
-    
+
     new_next.ptr = new node;
     new_next.external_count = 1;
 
@@ -319,7 +365,7 @@ void push( T new_value )
 }
 ```
 
-참조 카운팅 방식은 이런 특별한 경합을 피할수 있다. 그러나 push()에서만 경합이 있는 것이 아니다. listing 7.14 에서 push() 의 수정된 버젼을 보면 atomic 포인터를 읽고<1> 그 포인터에 참조된 위치의 값을 읽는<2> 스택에서 보았던 패턴을 볼수 있다. 그 동안에 다른 쓰레드는 그 포인터를 갱신이 가능하고 결국 (pop() 에서) 해제된 노드을 연결한다. 포인터에 참조된 위치의 값을 읽기 전에 그 노드가 할당해제 된다면 그것은 정의되지 않은 행동(undefined behavior) 이다. 이런 head 에서 한 작업 처럼 tail 에 외부 카운트(external count)를 추가하는것은 매력적이다. 그러나 각 노드는 이미 큐의 이전 노드의 next 포인터에 대한 외부 카운트(external count)를 가지고 있다. 같은 노드를 위해 2개의 외부 카운트(external count)를 사용하는것은 너무 일찍 노드가 삭제 되는것을 피하기 위한 참조 카운트의 변경이 필요로 하다. (해당 하는 외부 카운트(external count) 를 내부 카운트(internal count) 에 더하는것과 마찬가지로) 각 외부 카운트(external count)가 없어질때 노드 구조체 안의 외부 카운트(external count) 의 수를 세고 이 숫자를 감소시켜 이것을 해결할수 있다. 내부 카운트(internal count)가 0이면 외부 카운트(external count)는 없다. 그렇기 때문에 노드를 안전하게 삭제 할수 있다. 이것은 Joe Seigh’s Atomic Ptr Plus Project.5 를 통하여 처음으로 본 기술이다. 다음 listing 은 이 방법으로 push() 를 변경 하였다. 
+참조 카운팅 방식은 이런 특별한 경합을 피할수 있다. 그러나 push()에서만 경합이 있는 것이 아니다. listing 7.14 에서 push() 의 수정된 버젼을 보면 atomic 포인터를 읽고<1> 그 포인터에 참조된 위치의 값을 읽는<2> 스택에서 보았던 패턴을 볼수 있다. 그 동안에 다른 쓰레드는 그 포인터를 갱신이 가능하고 결국 (pop() 에서) 해제된 노드을 연결한다. 포인터에 참조된 위치의 값을 읽기 전에 그 노드가 할당해제 된다면 그것은 정의되지 않은 행동(undefined behavior) 이다. 이런 head 에서 한 작업 처럼 tail 에 외부 카운트(external count)를 추가하는것은 매력적이다. 그러나 각 노드는 이미 큐의 이전 노드의 next 포인터에 대한 외부 카운트(external count)를 가지고 있다. 같은 노드를 위해 2개의 외부 카운트(external count)를 사용하는것은 너무 일찍 노드가 삭제 되는것을 피하기 위한 참조 카운트의 변경이 필요로 하다. (해당 하는 외부 카운트(external count) 를 내부 카운트(internal count) 에 더하는것과 마찬가지로) 각 외부 카운트(external count)가 없어질때 노드 구조체 안의 외부 카운트(external count) 의 수를 세고 이 숫자를 감소시켜 이것을 해결할수 있다. 내부 카운트(internal count)가 0이면 외부 카운트(external count)는 없다. 그렇기 때문에 노드를 안전하게 삭제 할수 있다. 이것은 Joe Seigh’s Atomic Ptr Plus Project.5 를 통하여 처음으로 본 기술이다. 다음 listing 은 이 방법으로 push() 를 변경 하였다.
 
 Listing 7.15  Implementing push() for a lock-free queue with a reference-counted tail
 ```c++
@@ -348,7 +394,7 @@ private:
         node()
         {
             node_counter   new_count;
-            
+
             new_count.internal_count = 0;
             new_count.external_counters = 2;                                   // <- <4>
             count.store( new_count );
@@ -361,17 +407,17 @@ public:
     {
         std::unique_ptr<T>    new_data( new T(new_value) );                    // <- <5>
         counted_node_ptr      new_next;
-        
+
         new_next.ptr = new node;
         new_next.external_count = 1;
         counted_node_ptr old_tail = tail.load();
-        
+
         for(;;)
         {
             increase_external_count( tail,old_tail );
-            
+
             T*     old_data = nullptr;
-            
+
             if( old_tail.ptr->data.compare_exchange_strong(                    // <- <6>
                                             old_data,
                                             new_data.get() ) )
@@ -402,23 +448,23 @@ private:
     {
         void release_ref();
     };
-    
+
 public:
     std::unique_ptr<T> pop()
     {
         counted_node_ptr old_head = head.load(std::memory_order_relaxed);      // <- <1>
-        
+
         for(;;)
         {
             increase_external_count( head,old_head );                          // <- <2>
             node* const ptr = old_head.ptr;
-            
+
             if( ptr == tail.load().ptr )
             {
                 ptr->release_ref();                                            // <- <3>
                 return std::unique_ptr<T>();
             }
-            
+
             if( head.compare_exchange_strong( old_head,
                                               ptr->next ) )                    // <- <4>
             {
@@ -426,7 +472,7 @@ public:
                 free_external_counter( old_head );                             // <- <5>
                 return std::unique_ptr<T>( res );
             }
-            
+
             ptr->release_ref();                                                // <- <6>
         }
     }
@@ -469,7 +515,7 @@ private:
 };
 ```
 
-node::release_ref() 의 구현물은 listing 7.11 의 lock_free_stack::pop() 의 구현물의 동일한 코드에서 약간의 변경이 있다. 
+node::release_ref() 의 구현물은 listing 7.11 의 lock_free_stack::pop() 의 구현물의 동일한 코드에서 약간의 변경이 있다.
 
 listing 7.11의 코드는 하나의 외부 카운트(external count)만 처리만 하면 되었다 그렇기 때문에 간단한 fetch_sub 를 사용하였다. 내부 카운트(internal count)필드를 변경하더라도 모든 카운트 구조체를 한번에(atomically) 변경하여야 한다<1>. 그러므로 compare_exchange 반복구문<2>이 필요 하다. 내부카운트(internal count)을 줄일때  내부(internal)와 외부(external) 카운트(count)가 0이면 이것은 마지막 참조이다. 그렇기 때문에 노드를 삭제<3> 할수 있다.
 
@@ -479,12 +525,12 @@ template<typename T>
 class lock_free_queue
 {
 private:
-    static void increase_external_count( 
+    static void increase_external_count(
         std::atomic<counted_node_ptr>&    counter,
         counted_node_ptr&                 old_counter )
     {
         counted_node_ptr new_counter;
-        
+
         do
         {
             new_counter = old_counter;
@@ -500,7 +546,7 @@ private:
 };
 ```
 
-listing 7.18 은 반대 쪽이다. 이번에는 reference 을 release 하지 않고 새로운 것을 얻고 외부 카운트(external count) 를 증가시킨다. 첫번째 파라미터로 갱신할 외부 카운터(external counter) 를 취하는 정적 멤버 함수안에서 이루지는 것을 제외하면 increase_external_count()는 listing 7.12의 increase_head_count() 함수와 비슷하다. 
+listing 7.18 은 반대 쪽이다. 이번에는 reference 을 release 하지 않고 새로운 것을 얻고 외부 카운트(external count) 를 증가시킨다. 첫번째 파라미터로 갱신할 외부 카운터(external counter) 를 취하는 정적 멤버 함수안에서 이루지는 것을 제외하면 increase_external_count()는 listing 7.12의 increase_head_count() 함수와 비슷하다.
 
 Listing 7.19 Freeing an external counter to a node in a lock-free queue
 ```c++
@@ -514,7 +560,7 @@ private:
         int            const count_increase = old_node_ptr.external_count-2;
         node_counter   old_counter = ptr->count.load( std::memory_order_relaxed );
         node_counter   new_counter;
-        
+
         do
         {
             new_counter = old_counter;
@@ -536,9 +582,9 @@ private:
 ```
 
 increase_external_count() 를 카운터 부분은 free_external_count()이다. listing 7.11 의 lock_free_stack::pop()의 코드와 비슷하다. 그러나 외부 카운터(external_counters) 수를 처리하는 부분을 수정하여야 한다. 하나의 compare_exchange_strong()을 사용하여 모든 카운트 구조체의 2개의 카운트를 갱신한다<2>. 내부 카운트 값은 0이면 아무도 노드를 참조 하지 않는다. 그렇기 때문에 노드를 안전하게 삭제 할수 있다<4>. 경쟁 상태를 피하기 위하여 하나의 작업으로 완료 되어야 한다.(그러므로 compare/exchange 반복구문이 필요하다.) 만약 개별적으로 갱신되면 정의되지 않은 행동(undefined behavior)로써 두 쓰레다가 마지막 노드라고 생각하고 둘다 노드를 삭제 할수 있다.
- 지금 이 작업이 race free 라도 성능상 문제는 아직 가지고 있다. 한 쓰레드가 old_tail.ptr->data 의 compare_exchange_strong() 을 성공적으로 완료하여 
+ 지금 이 작업이 race free 라도 성능상 문제는 아직 가지고 있다. 한 쓰레드가 old_tail.ptr->data 의 compare_exchange_strong() 을 성공적으로 완료하여
 push() 연산을 시작 하였을때 다른 쓰레드는 push() 연산을 수행할수 없다. 시도하는 어떤 쓰레드는 nullptr 대신에 새로운 값을 볼것이다. 이것은 compare_exchange_strong() 를 실패하고 쓰레드 반복을 다시 수행하게 한다. 이것은 어떤것도 얻는것이 없이 CPU cycle을 소모하는 busy-wait이다. 결론적으로 이것은 lock 이다. 첫  push()는 완료되기 전까지 다른 쓰레드들은 block 된다. 그래서 이 코드는 더이상 lock free 가 아니다. 뿐만 아니라 운영체제는 뮤텍스로 락을 잡은 쓰레드가 block 되어 있으면 우선순위를 줄수 있다. 그러나 이 경우 에는 그렇게 되지 않는다. 그저 block 된 쓰레드는 첫 쓰레드가 완료되기 전까지 그저 CPU cycle만 소모하고 있다. This calls for the next trick from the lock-free bag of tricks:
-the waiting thread can help the thread that’s doing the push() 
+the waiting thread can help the thread that’s doing the push()
 
 ### MAKING THE QUEUE LOCK - FREE BY HELPING OUT ANOTHER THREAD
 
@@ -556,31 +602,31 @@ private:
         std::atomic<node_counter>      count;
         std::atomic<counted_node_ptr>  next;                                   // <- <1>
     };
-    
+
 public:
     std::unique_ptr<T> pop()
     {
         counted_node_ptr old_head = head.load( std::memory_order_relaxed );
-        
+
         for(;;)
         {
             increase_external_count( head,old_head );
-            
+
             node* const ptr = old_head.ptr;
-            
+
             if( ptr == tail.load().ptr )
             {
                 return std::unique_ptr<T>();
             }
             counted_node_ptr next = ptr->next.load();                            // <- <2>
-            
+
             if( head.compare_exchange_strong( old_head,next ) )
             {
                 T* const res = ptr->data.exchange( nullptr );
                 free_external_counter( old_head );
                 return std::unique_ptr<T>( res );
             }
-            
+
             ptr->release_ref();
         }
     }
@@ -600,9 +646,9 @@ private:
                        counted_node_ptr const  &new_tail)
     {
         node* const current_tail_ptr = old_tail.ptr;
-        
-        while( !tail.compare_exchange_weak( old_tail, 
-                                            new_tail) &&                       // <- <2> 
+
+        while( !tail.compare_exchange_weak( old_tail,
+                                            new_tail) &&                       // <- <2>
                 old_tail.ptr == current_tail_ptr );
 
         if( old_tail.ptr == current_tail_ptr )                                 // <- <3>
@@ -616,17 +662,17 @@ public:
     {
         std::unique_ptr<T>   new_data( new T( new_value ) );
         counted_node_ptr     new_next;
-        
+
         new_next.ptr = new node;
         new_next.external_count = 1;
-        
+
         counted_node_ptr old_tail = tail.load();
 
         for(;;)
         {
             increase_external_count( tail,old_tail );
             T*    old_data = nullptr;
-            
+
             if( old_tail.ptr->data.compare_exchange_strong(                     // <- <6>
                                             old_data,
                                             new_data.get() ) )
@@ -641,7 +687,7 @@ public:
                     new_next = old_next;                                       // <- <9>
                 }
 
-                set_new_tail( old_tail, 
+                set_new_tail( old_tail,
                               new_next );
                 new_data.release();
                 break;
@@ -649,7 +695,7 @@ public:
             else                                                               // <- <10>
             {
                 counted_node_ptr      old_next = { 0 };
-                
+
                 if( old_tail.ptr->next.compare_exchange_strong(               // <- <11>
                                                old_next,
                                                new_next ) )
@@ -658,7 +704,7 @@ public:
                     new_next.ptr = new node;                                  // <- <13>
                 }
 
-                set_new_tail( old_tail, 
+                set_new_tail( old_tail,
                               old_next );                                     // <- <14>
             }
         }
@@ -666,15 +712,15 @@ public:
 };
 ```
 
-listing 7.15 의 기본 push()와 유사하다. 그러나 여기에는 중요한 차이가 있다. data 포인터를 설정하려면<6>, 다른 쓰레드 
+listing 7.15 의 기본 push()와 유사하다. 그러나 여기에는 중요한 차이가 있다. data 포인터를 설정하려면<6>, 다른 쓰레드
 If you do set the data pointer <6> ,
 you need to handle the case where another thread has helped you,
-and there’s now an else clause to do the helping <10>. 
+and there’s now an else clause to do the helping <10>.
 
-노드의 data 포인터를 설정<6>했다. 이 새로운 버젼의 push() 함수는 compare_exchange_strong() 함수를 통하여 next 포인터를 갱신한다.<7> 반복을 피하기 위하여 compare_exchange_strong() 함수를 사용한다. 만약 변경이 실패 되었으면 다른 쓰레드가 이미 next 포인터를 갱신하였다 그래서 시작할때 할당받았던 새로운 노드가 필요 없다 그래서 그것을 삭제 한다.<8> 다른 쓰레드가 설정한 next 값을 tail 갱신을 위하여 사용하여야 한다<9> 
+노드의 data 포인터를 설정<6>했다. 이 새로운 버젼의 push() 함수는 compare_exchange_strong() 함수를 통하여 next 포인터를 갱신한다.<7> 반복을 피하기 위하여 compare_exchange_strong() 함수를 사용한다. 만약 변경이 실패 되었으면 다른 쓰레드가 이미 next 포인터를 갱신하였다 그래서 시작할때 할당받았던 새로운 노드가 필요 없다 그래서 그것을 삭제 한다.<8> 다른 쓰레드가 설정한 next 값을 tail 갱신을 위하여 사용하여야 한다<9>
 set_new_tail() 함수에서 실제 tail 포인터의 갱신이 이루어 진다. tail 갱신을 위하여 compare_exchange_weak 반복을 사용한다. 다른 쓰레드가 새로운 노드를 push()하고 있으면 external_count 부분이 변경 되었고 그것을 잃지 않기를 원한다. 그러나 다른 쓰레드가 이미 변경을 하였으면 그 값이 변경되지 않도록 주의해야 한다. 그렇지 않으면 큐에서 반복문을 끝난다. 이것은 나쁜 생각이다. 따라서 compare/exchange 가 실패되면 읽는 값의 ptr 부분은 같아야 한다. 반복의 끝났을때 ptr 이 같으면 tail을 성공적으로 갱신하였다. 그래서 old external counter 를 해제할수 있다. 만약 값이 다르면 다른 쓰레드가 counter 를 해제할수 있다. 그래서 이 쓰레드가 잡고 있는 single reference 를 release 한다. <5>
- push()를 호출한 쓰레드가  반복문을 통하여 이번에 data 포인터를 설정에 실패 하면 갱신을 완료하기 위하여 성공적으로 쓰레드를 도와야 한다. 첫째, 이 쓰레드에서 할당한 새로운 노드를 next 포인터로 갱신을 시도한다.<11> 이것이 성공하면 새로운 tail 노드로 할당된 노드를 사용하고<12>, 큐에 아이템을 push()를 실직적으로 관리될것을 예측하고 다른 새로운 노드를 할당할 필요가 있다.<13> 다시 반복문을 수행하기전에 set_net_tail 호출하여 tail 노드에 설정을 시도할수 있다. 
- push()에서 새로운 노드가 할당되고 pop()에서 삭제되기 때문에 코드의 작은 부분들에서 많은 new 와 delete 호출이 있는 것을 알아야 한다. 그러므로 메모리 할당자의 효율은 이 코드의 성능에 큰 영향을 미친다. 나쁜 할당자는 완전히 이것과 같은 lock free 콘테이너의 확장가능성 속성을 무너뜨린다. 그런 할당자의 선택과 구현은 이책의 범위에서 벗어 난다. 그러나 코드의 성능을 보다 나은 할당자의 선택 전후 성능측정을 해야 한다는것을 명심해라. 
+ push()를 호출한 쓰레드가  반복문을 통하여 이번에 data 포인터를 설정에 실패 하면 갱신을 완료하기 위하여 성공적으로 쓰레드를 도와야 한다. 첫째, 이 쓰레드에서 할당한 새로운 노드를 next 포인터로 갱신을 시도한다.<11> 이것이 성공하면 새로운 tail 노드로 할당된 노드를 사용하고<12>, 큐에 아이템을 push()를 실직적으로 관리될것을 예측하고 다른 새로운 노드를 할당할 필요가 있다.<13> 다시 반복문을 수행하기전에 set_net_tail 호출하여 tail 노드에 설정을 시도할수 있다.
+ push()에서 새로운 노드가 할당되고 pop()에서 삭제되기 때문에 코드의 작은 부분들에서 많은 new 와 delete 호출이 있는 것을 알아야 한다. 그러므로 메모리 할당자의 효율은 이 코드의 성능에 큰 영향을 미친다. 나쁜 할당자는 완전히 이것과 같은 lock free 콘테이너의 확장가능성 속성을 무너뜨린다. 그런 할당자의 선택과 구현은 이책의 범위에서 벗어 난다. 그러나 코드의 성능을 보다 나은 할당자의 선택 전후 성능측정을 해야 한다는것을 명심해라.
  최적화된 메모리 할당의 공통적인 기술은 각 쓰레드에서 메모리 관리자를 분리하는것과 관리자에서 메모리를 반납하는것보다 노드의 재활용을 위하여 free list 를 사용한다. 충분한 예제가 있다. 대신에, 예제를 통하여 lock free 자료구조를 작성하는 몇가지 가이드 라인에 대하여 알아보자.
 
 # Guidelines for writing lock-free data structures
@@ -684,11 +730,11 @@ set_new_tail() 함수에서 실제 tail 포인터의 갱신이 이루어 진다.
 ## Guidelines: use std::memory_order_seq_cst for prototyping
 
 ## Guidelines: use a lock-free memory reclamation scheme
-lock free 코드의 가장 큰 어려움중에 하나는 메모리 관리이다. 다른 쓰레드가 그것들을 아직 참조 하고 있을때 객체를 삭제 하는것을 피하는것은 필수적이다. 그러나 과도한 메모리를 사용을 피하기 위하여 가능한 한 빨리 객체를 삭제하기를 원한다. 이 챕터에서는 메모리를 안전하게 활용하는 3가지 기술을 보였다. 
+lock free 코드의 가장 큰 어려움중에 하나는 메모리 관리이다. 다른 쓰레드가 그것들을 아직 참조 하고 있을때 객체를 삭제 하는것을 피하는것은 필수적이다. 그러나 과도한 메모리를 사용을 피하기 위하여 가능한 한 빨리 객체를 삭제하기를 원한다. 이 챕터에서는 메모리를 안전하게 활용하는 3가지 기술을 보였다.
 ■ 자료구조에 접근하는 쓰레드가 없을때까지 대기하는것과 삭제를 대기하는 모든 객체를 삭제 하는것
 ■ 쓰레드가 특정한 객체에 접근하는것을 식별을 위해 위험한 포인터를 사용하는것
 ■ 객체를 참조하는것이 없을때까지 삭제 되지 않을수 있는 객체의 reference-counting
-모든 케이스에서 중요한 아이디어는 특정한 객체에 접근하는 많은 쓰레드를 어떻게 추적하는 방법과 어디에서도 더이상 참조되지 않을때 각 객체를 삭제 하는 방법을 사용한다. lock free 자료구조에서 메모리를 재 사용하는 많은 다른 방법이 있다. 예를 들어 이상적인 시나리오는 garbage collector 를 사용하는 것이다. 모드가 더이상 사용되지 않을때 garbage collector 가 노드를 해제하고 그전에는 해제하지 않는다면 알고리즘을 작성하기가 무척 쉬워진다. 
+모든 케이스에서 중요한 아이디어는 특정한 객체에 접근하는 많은 쓰레드를 어떻게 추적하는 방법과 어디에서도 더이상 참조되지 않을때 각 객체를 삭제 하는 방법을 사용한다. lock free 자료구조에서 메모리를 재 사용하는 많은 다른 방법이 있다. 예를 들어 이상적인 시나리오는 garbage collector 를 사용하는 것이다. 모드가 더이상 사용되지 않을때 garbage collector 가 노드를 해제하고 그전에는 해제하지 않는다면 알고리즘을 작성하기가 무척 쉬워진다.
 다른 방법은 노드를 재사용하고 자료구조가 없어질때 그것들을 해제 한다. 노드가 재사용되기 때문에 메모리공간은 계속 유효하다. 그래서 정의되지 않은 행동(undefined behavior)의 몇몇 어려운 문제를 피할수 있다. 여기에서 다른 문제가 보다 일반적이 되는 단점이 있다. 이문제를 ABA문제라고 부른다.
 
 ## Guidelines: watch out for the ABA Problem
@@ -700,7 +746,7 @@ ABA 문제는 compare/exchange 알고리즘에서 쥐의해야 한다.
 4. 다른 쓰레드가 변수 x을 b 로 값을 변경하는 연산을 수행한다.
 5. 데이터를 변경한 쓰레드는 A 값과 관련이 있다. 쓰레드1에서 잡고 잇는 값은 더이상 유효하지 않다.
 6. 쓰레드는 새로운 데이터를 기반으로 변수 x 를 다시 A 로 변경한다. 이것이 포인터라면 새로운객체일것이다. 옛날 것으로 같은 주소로 공유가 일어 났다.
-7. 쓰레드 1이 다시 수행되고 x 에 compare/exchange로 A 와 비교를 수행한다.(값이 A이기때문에)compare/exchange 는 성공한다. 2번에서 읽은 원래 데이터는 더이상 유효하지 않다. 그러나 쓰레드 1은 알수 있는 방법이 없고 자료구조는 손상되었다. 
+7. 쓰레드 1이 다시 수행되고 x 에 compare/exchange로 A 와 비교를 수행한다.(값이 A이기때문에)compare/exchange 는 성공한다. 2번에서 읽은 원래 데이터는 더이상 유효하지 않다. 그러나 쓰레드 1은 알수 있는 방법이 없고 자료구조는 손상되었다.
  이문제로 고생하는 알고리즘은 여기에 없다. 그러나 그렇게 동작하는 lock free 알고리즘은 작성하기 쉽다. 이 문제를 피할수 있는 공통 방법은 변수 x와 함께 ABA 카운터도 포함하는것이다. compare/exchange 연산은 하나의 구조 처럼 x 에 더하여 결합된 구조체로 완료 된다. 매번 값은 변경되고 카운터는 증가된다. 그래서 x 가 값을 가지고 있더라도 다른 쓰레드가 x 를 변경하였으면 compare/exchange 는 실패한다. ABA 문제는 free list 를 사용하거나 할당자에 반납하는 방법보다 node 를 재사용하는 알고리즘에서 일반적으로 발생한다.
 
 ## Guidelines: identify busy-wait loops and help the other thread-safe
@@ -710,10 +756,3 @@ ABA 문제는 compare/exchange 알고리즘에서 쥐의해야 한다.
 # Summary
 
 챕터 6의 lock 기반의 자료구조에 따르며 이 챕터에서는 스택과 큐로 시작하여 다양한 lock free 자료구조의 간단한 구현을 보았다. data race 가 존재하지 않아야 하고 각 쓰레드가 자료구조의 일관된 view 를 보도록 atomic 연산을 통하여 memory ordering 을 어떻게 신경 써야 하는지 확인하였다. lock 기반 자료구조 보다 lock free 자료구조에서 메모리의 관리는 어떻게 더 어려워 졌는지 그것을 처리하는 몇몇 원리에 대해서 확인하였다. 그 연산의 완료를 대기하는 쓰레드를 지원하여 어떻게 대기를 반복을 피하는지를 확인하였다. lock free 자료구조를 설계하는 것은 어려운 일이고 실수하기가 쉽다. 그러나 이런 자료구조는 같은 상황에서 중요한 확장 속성을 가지고 있다. 이챕터에서 예제와 가이드라인을 통하여 lock free 자료구조의 디자인과 research paper 로 부터 하나를 구현하거나 동료가 회사를 그만 두기전에 그 직원이 만든 버그를 찾을 준비가 되었다. 쓰레드 사이에 데이터가 공유되면 쓰레드사이에서 어떻게 데이터를 동기화 하는 방법과 사용해야할 자료구조를 생각할 필요가 있다. 동시성 관련 자료구조를 디자인하여 데이터 구조를 추상화 시킴으로써 남은 코드는 data 동기화보다 data 를 연산을 하는 태스크에 집중할수 있다. 동시성 관련 자료구조에서 동시성 코드로 옮겨 가면서 챕터8에서 이것을 확인해 볼수 있다. 병렬 알고리즘은 성능을 올리기 위하여 여러 쓰레드를 사용한다. 그리고 그 알고리즘은 work 쓰레드가 데이터를 공유하기 위한 동시성 자료구조의 선택은 결정적이다.
-
-
-
-
-
-
-
