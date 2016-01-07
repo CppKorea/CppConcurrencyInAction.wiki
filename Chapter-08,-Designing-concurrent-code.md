@@ -277,6 +277,7 @@ high contention을 야기해서 cache ping pong의 가능성을 높인다.
   - 하지만 캐시라인에 있는 데이터가 점유한 쓰레드와 관련이 없거나 다른 쓰레드에 의해 접근되야 할 경우
     많은 캐시 미스를 야기한다.
   -
+
 #### 8.2.4 How close is your data?
 
 
