@@ -1,6 +1,8 @@
 # 잠금 기반의 동시 데이터 구조 디자인
 > Designing lock-based concurrent data structures
 
+제가 여기에 정리를 너무 개판으로 해서 새로 정리하고 있습니다.
+https://github.com/HIPERCUBE/Designing-lock-based-concurrent-data-structure.git
 
 ### 이번 챕터에서 다루는 내용
  * 동시성을 위한 데이터구조 디자인은 무엇인가?
@@ -309,5 +311,4 @@ Sorted Array은 더 심각하다. 왜냐하면 주어진 데이터가 어디에 
 이제 코드를 보도록 하자. Thread에 안전한 Lookup테이블은 어떻게 생겼을까? 그중 하나가 여기에 보여지고 있다.
 
 > So, let’s look at some code. What might the implementation of a thread-safe lookup table look like? One possibility is shown here.
-
 
