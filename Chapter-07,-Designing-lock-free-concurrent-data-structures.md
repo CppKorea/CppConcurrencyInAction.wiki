@@ -84,6 +84,170 @@ lock-free 와 wait-free 코드의 다른 단점이 여기 있다. 자료구조�
 ## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
 ## Detecting nodes in use with reference counting
+세션 7.2.2. 로 돌아가 reader 쓰레드가 접근하고 있는 노드를 삭제를 하는 문제에 대해서 보았다. 노드가 참조여부를 안전하고 확실하게 알수 있으면 아무 쓰레드도 이 노드들에게 접근하지 않을때 그것을 삭제할수 있다. Hazard 포인터는 사용하고 있는 노드의 리스트를 저장함으로써 문제를 방지한다. 참조 카운팅은 각 노드에 접근하는 쓰레드의 수를 저장함으로써 문제를 방지한다.
+이것은 좋고, 쉬워보인다. 그러나 이것을 관리하기란 엄청 어렵다. 먼저 std::shared_ptr<> 와 같은 어떤것을 작업에 사용할 것이다. 결국 그것이 참조 카운트 포인터 이다. 불행히도 비록 std::shared_ptr<> 의 몇몇 연산이 atomic 이라도 lock free 를 보장하지 않는다. 그 자체로는 atomic 타입의 어떤 종류 연산과 다른점이 없다고 하더라도 std::shared_ptr<> 은 많은 context 에서 사용되도록 설계되었고 atomic 연산을 lock free 로 만드는것은 그 클래스의 모든 사용에 부담을 가중시킬수 있다. std::stomic_is_lock_free(&some_shared_ptr) 이 true로 반환되는 플랫폼을 사용한다면 모든 메모리 reclamation 문제는 없다. 그냥 밑의 listing 처럼  list 에 std::sharted_ptr<node>을 사용해라.
+
+Listing 7.9 A lock-free stack using a lock-free std::shared_ptr<> implementation
+
+```c++
+template<typename T>
+class lock_free_stack
+{
+private:
+    struct node
+    {
+        std::shared_ptr<T> data;
+        std::shared_ptr<node> next;
+        node( T const & data_ ) : data( std::make_shared<T>( data_ ) )
+        {}
+    };
+
+    std::shared_ptr<node> head;
+
+public:
+    void push( T const & data )
+    {
+        std::shared_ptr<node> const new_node = std::make_shared<node>( data );
+        new_node->next = head.load();
+        while( !std::atomic_compare_exchange_weak( & head,
+                                                   & new_node->next,
+                                                   new_node ) );
+    }
+
+    std::shared_ptr<T> pop()
+    {
+        std::shared_ptr<node> old_head = std::atomic_load( &head );
+
+        while( old_head &&
+               !std::atomic_compare_exchange_weak( &head,
+                                                   &old_head,
+                                                   old_head->next ) );
+
+        return old_head ? old_head->data : std::shared_ptr<T>();
+    }
+};
+```
+
+이 있을법한 케이스에서 shared_ptr<> 구현체는 lock free 가 아니다. 수동으로 참조 카운팅을 관리해주어야 한다.
+한 가능한 방법은 각 노드가 하나의 참조 카운트가 아니라 내부 카운트와 외부 카운트로 두개의 참조카운트사용한다. 노드를 참조하는 총 개수가 이 값들의 합이다. 외부 카운트는 노드를 가리키는 포인트와 함께 유지되고 포인터를 읽을때마다 증가 한다. 리더가 노드의 작업을 끝냈을때 내부 카운트가 감소 한다. 포인터를 읽는 간단한 연산은 외부 카운트를 1 증가 시킨다. 그리고 그것이 끝났을때 내부 카운트를 감소 시킨다.
+외부 카운트/포인터 짝이 더이상 필요하지 않을때( 즉, 노드가 여러 스레드에 액세스 할 수 있는 위치에서 액세스 할 수 없게된다.) 내부 카운트는 외부 카운트에서 1을 뺀 수를  증가 시킨다. 그리고 외부 카운트는 폐기한다. 내부 카운트가 0이 되면 아무도 노드를 참조하지 않고 있다 그렇게 때문에 안전하게 삭제가 가능하다. 공유 데이터의 갱신을 위해서 atomic 연산을 사용하는 것은 중요하다. 자 안전하게 삭제할수 있을때만 노드를 삭제하는 이 방법를 사용한 lock free 스택의 구현체를 확인해보자
+다음 리스팅은 내부 자료구조와 push 의 구현체이다. 이것은 간단하고 좋다.
+
+Listing 7.10 Pushing a node on a lock-free stack using split reference counts
+
+```c++
+template<typename T>
+class lock_free_stack
+{
+private:
+    struct node;
+
+    struct counted_node_ptr                                                    <- (1)
+    {
+        int external_count;
+        node* ptr;
+    };
+
+    struct node
+    {
+        std::shared_ptr<T> data;
+        std::atomic<int> internal_count;                                       <- (2)
+        counted_node_ptr next;                                                 <- (3)
+        node( T const& data_ ) : data(std::make_shared<T>( data_ ) ),
+                                 internal_count( 0 )
+        {}
+    };
+
+    std::atomic<counted_node_ptr> head;                                        <- (4)
+
+public:
+    ~lock_free_stack()
+    {
+        while( pop() );
+    }
+
+    void push( T const& data )                                                 <- (5)
+    {
+        counted_node_ptr new_node;
+
+        new_node.ptr = new node( data );
+        new_node.external_count = 1;
+        new_node.ptr->next = head.load();
+        while( !head.compare_exchange_weak( new_node.ptr->next,
+                                            new_node ) );
+    }
+};
+```
+
+먼저 (2) 에서 보는거 처럼 외부 카운트는 counted_noe_ptr 구조체안에 노드 포인터와 같이 쌓여져 있다. 이것은 내부 카운트(2)와 함께 노드 구조체의 next 포인터(3)로 사용되어 진다. counted_node_ptr 은 간단한 구조이기 때문에 그것을 list 의 head 로 atomic<> template 으로 사용할수 있다.(4)
+ouble-word-compare-and-swap 연산을 지원하는 플렛폼에서는 이 구조체 lock free로써 std::atomic<counted_noe_ptr> 를 사용해도 충분하다. (플랫폼이 지원하지 않는다면 ) std::atomic<> 은 타입이 플랫폼에서 지원하는 atomic instructions 보다 큰 경우에 atomicity 를 보장하기 위해서 mutex 를 사용하기 때문에 listing 7.9 에서 봤던 std::sharted_ptr 를 사용한 버젼이 좋을지도 모른다. (결국 'lock-free' 알고리즘을 lock 기반으로 만든다.) 또한 카운터의 크기를 제한하려면 플래폼이 포인터안에 여분의 비트를 가지고 있는것을 알고 있다. (예를 들면 주소 크기는 단지 48비트 이다 그러나 포인터는 64비트이다.)  포인터의 여분의 비트안에 single machine word 안에 모두 다시 맞게 카운트를 저장할수 있다. 그런 트릭은 플랫폼에 대한 지식이 필요하다 그리고 그것은 이 책 범위의 밖이다.
+(5)에서 보는 push() 는 상대적으로 간단하다. 새로 할당된 노드할당하고  data 와 연결하고 노드의 next 값에 head 의 현재 값을 넣고 counted_node_ptr 를 만든다. 단지 전의 listings 처럼 compare_exchange_weak() 을 사용하여 head 의 값을 넣는다. 이것은 새로운 노드이기 때문에 현재 노드에 하나의 외부 참조만 있다. (head 포인터) 다음 listing 에서 보여지는것 처럼 pop() 의 구현물이 언제나 복잡합니다.
+
+Listing 7.11 Popping a node from a lock-free stack using split reference counts
+
+```c++
+template<typename T>
+class lock_free_stack
+{
+private:
+    void increase_head_count( counted_node_ptr& old_counter )
+    {
+        counted_node_ptr new_counter;
+
+        do
+        {
+            new_counter = old_counter;
+            ++new_counter.external_count;
+        }
+        while( !head.compare_exchange_strong( old_counter,
+                                              new_counter ) );                 <- (1)
+
+        old_counter.external_count = new_counter.external_count;
+    }
+public:
+    std::shared_ptr<T> pop()#
+    {
+        counted_node_ptr old_head = head.load();
+
+        for(;;)
+        {
+            increase_head_count( old_head );
+            node* const ptr = old_head.ptr;                                    <- (2)
+
+            if( !ptr )
+            {
+                return std::shared_ptr<T>();
+            }
+
+            if( head.compare_exchange_strong( old_head,
+                                              ptr->next ) )                    <- (3)
+            {
+                std::shared_ptr<T> res;
+                res.swap(ptr->data);                                           <- (4)
+                int const count_increase = old_head.external_count-2;          <- (5)
+
+                if( ptr->internal_count.fetch_add( count_increase ) ==- count_increase ) <-(6)
+                {
+                    delete ptr;
+                }
+
+                return res;                                                    <- (7)
+            }
+            else if( ptr->internal_count.fetch_sub(1)==1 )
+            {
+                delete ptr;                                                    <- (8)
+            }
+        }
+    }
+};
+```
+
+이번에는 head 의 값을 읽을때  먼저 head 노드를 참조하는것을 나타내기 위해서 외부 참조의 카운트를 증가시켜야 한다. 그리고 안전하게 그것을 역참조 할수 있다. 참조 카운트를 증가시키기전에 포인터를 역참조 하면 다른 쓰레드에서 역참조하려는 쓰레드에서 접근하기 전에 노드를 해제 할수 있다. 그리고 dangling 포인터로 남게 된다. 이것이 분리된 참조 카운트를 사용하는 주된 이유이다. 외부 참조 카운트를 증가 시킴으로 다른곳에서 접근 하는 동안 포인트가 유효하게 된다. 동시에 다른 쓰레드들이 이 포인터를 변경하지 못하도록 모든 구조체에 compares and set 를 수행하는 (1)의 compare_exchange_strong() 반복을 통하여 증가를 수행한다.
+카운트가 증가가 되었을때 안전하게 가리키는 노드에 접근하기 위해서 head 로 부터 읽은 값의 ptr 필드를 역참조 할수 있다. (2) 포인터가 null 포인터면 list 의 끝이다. 이것은 더 이상 개체가 존재하지 않는다. null 포인터가 아니면 head 에 compare_exchange_strong() 호출을 통하여 node 를 삭제하려 할수 있다.  
+compare_exchange_string() 이 성공하면 node 의 소유권을 가지고 왔다. (4)와 같이 반환값 준비를 위하여 data 를 swap 할수 있다. 이것은 data를 활용되지 않다는것을 보증한다. 스택에 접근하는 다른 쓰레드 이 노드의 포인터를 아직도 가지고 있을수 있기 때문이다. 노드의 외부 카운트와 내부 카운트를 atomic fetch_add 를 통하여 더한다.(6) 참조카운트(fetch_add 의 결과값)가 0이면 전 값은 무엇을 더했던간에 음수 였다. 이 경우 노드를 삭제 할수 있다. 더하는 값이 실제로는 외부카운트에서 2를 빼는것은 중요하다.(5) 리스트에서 노드를 삭제하고 그것의 카운트를 하나 떨어뜨려야 한다. 그리고 이 쓰레드는 더이상 노드를 접근하지 않을 것이다. 그렇게 때문에 그것의 카운트를 하어느쪽이든지
+compare_exchange 가 실패하면 다른 쓰레드가 pop 하기전에 노드를 삭제 하였거나 다른 쓰레드가 스택에 새로운 노드를 추가 했다. compare/exchange 호출을 통하여 head 의 새 값을 가지고 다시 시작해야할 필요가 있다.나더 떨어 뜨린다. 노드를 삭제 하였던 삭제하지 않았던 간에 작업은 끝났다. 그래서 data 를 반환한다.(7) 그러나 먼저 삭제 하려고 했던 노드의 참조 카운트를 감소시켰다. 이 쓰레드는 더이상 그것에 접근하지 못한다. 참조자를 잡고 있는 마지막 쓰레드라면 ( 다른 쓰레드는 스택으로 부터 그것을 삭제 하기 때문에 ) 내부 참조 카운트는 1일 것이다. 그래서 1를 빼면 0이 된다. 이 케이스에서 여기 반복전에 노드를 삭제 할수 있다.(8)
+지금까지 모든 atomic 연산으로 기본 std::memory_order_seq_cst memory ordering 를 사용하였다. 대부분의 시스템에서 다른 memory ordering 보다 동기화 오버헤드와 실행시간 면에서 더 비싼 연산이다. 지금 자료구조의 로직은 올바르게 동작한다. 이런 memory ordering 요구 사항을 좀 완화 시키는것을 생각할수 있다. 스택 사용자에게 불 필요한 오버헤드를 부과하고 싶지 않다.
+
 ## Applying the memory model to the lock-free stack  
  memory ordering 을 변경하기전에 연산을 검토하고 필요한 관계에 대해 확인할 필요가 있다. 돌아가서 이 필요한 관계를 제공할수 있는 최소한의 memory ordering 을 찾아야 한다. 이것을 하기 위해서는 여러 다른 시나리오에서 쓰레드들의 관점에서 상황을 살펴보아야 한다. 최대한 간단한 시나리오는 한 쓰레드가 stack 에 data item 을 push() 을 수행하고 약간의 시간후에 다른 쓰레드에서 data item 을 pop() 을 수행하는 상황이다. 여기서 부터 시작해보자.  
  이 간단한 케이스에서 data 의 3개의 중요한 부분이 관여되어 있다. 첫째는 data:head 를 복사하는데 사용된 counted_node_ptr 이다. 둘째로는 head 가 참조한 노드 구조체이고, 세번재로는 그 노드가 가리키는 data item 이다.  
