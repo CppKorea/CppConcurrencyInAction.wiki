@@ -328,16 +328,17 @@ high contention을 야기해서 cache ping pong의 가능성을 높인다.
 
   2. 예외 안정성 추가
   <listing 8.3>
-  이 예제는 std::packaged_task 그리고 std::future를 통해서 구현할 수 있다.
-    - 결과를 전달할 수 있는 경로를 제공해주므로 코드가 좀더 단순해진다.
-    - 예외에 안전하다.
-      - 결과뿐만아니라 예외가 발생했을 경우 예외도 잡아서 전달해준다.
-        쓰레드 테스크에서 예외가 발생하면 future에 의해 catch(?)되어서 get에의해 다시 throw 된다.
-        즉 쓰레드의 예외 안정성을 보장해주고 get에 의해 caller 쓰레드에서 throw 될수 있도록 해준다.
+  이 예제는 std::packaged_task 그리고 std::future를 통해서 구현할 수 있다.  
+    - 결과를 전달할 수 있는 경로를 제공해주므로 코드가 좀더 단순해진다.  
+    - 예외에 안전하다.  
+      - 결과뿐만아니라 예외가 발생했을 경우 예외도 잡아서 전달해준다.  
+        쓰레드 테스크에서 예외가 발생하면 future에 의해 catch(?)되어서 get에의해 다시 throw 된다.  
+        즉 쓰레드의 예외 안정성을 보장해주고 get에 의해 caller 쓰레드에서 throw 될수 있도록 해준다.  
         한가지, 여러 쓰레드에서 각각의 예외가 발생하는 경우라면 default로 하나의 예외만 전파된다. 모든
-        예외를 잡고 싶다면 std::nested_exception을 쓰면 된다.
-    - 메인에서 첫 쓰레드를 spawn하고 join하는 사이에 예외가 발생했다면 모든 쓰레드가 join하기전에 종료될 수 있다.
-    이 문제는 join_thread와 같은 RAII guard를 구현해서 해결할수 있다.
+        예외를 잡고 싶다면 std::nested_exception을 쓰면 된다.  
+    - 메인에서 첫 쓰레드를 spawn하고 join하는 사이에 예외가 발생했다면 모든 쓰레드가 join하기전에 종료될 수 있다.  
+    이 문제는 join_thread와 같은 RAII guard를 구현해서 해결할수 있다.  
+
 ```
 class join_threads {
   std::vector<std::thread>& threads;
