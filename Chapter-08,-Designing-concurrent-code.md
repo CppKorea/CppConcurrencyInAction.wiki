@@ -298,36 +298,37 @@ high contention을 야기해서 cache ping pong의 가능성을 높인다.
     변경이 필요할수도 있다.
 
 ### 8.3 Designing data structures for multithreaded performance
-  멀티 쓰레드 프로그램 성능에 신경써야할 3 가지 영향
-    - contention
-    - false sharing
-    - data proximity
+  멀티 쓰레드 프로그램 성능에 신경써야할 3 가지 영향  
+    - contention  
+    - false sharing  
+    - data proximity  
 
 ### 8.4 동시성 디자인시 추가 고려 사항
-  이제 예외 안정성 및 확장성에 대해 얘기해볼 차례다.
-  확장성
-    - 코어 수에 비례하여 성능도 향상된다.
-  예외 안정성
-    동작의 정확성에 영향을 미친다.
-    - end up with broken invariants
-    - end up with race conditions
-    - undefined termination
-#### 8.4.1 병렬 알고리즘에서 예외 안전성
+  이제 예외 안정성 및 확장성에 대해 얘기해볼 차례다.  
+  확장성  
+    - 코어 수에 비례하여 성능도 향상된다.  
+  예외 안정성  
+    동작의 정확성에 영향을 미친다.  
+    - end up with broken invariants  
+    - end up with race conditions  
+    - undefined termination  
+
+#### 8.4.1 병렬 알고리즘에서 예외 안전성  
   한 시점에 하나의 프로그램(쓰레드)만 실행될 때 예외가 발생하면 그 쓰레드만 정리하면되고 예외를 전파할 수 있지만
   여러 쓰레드가 실행되는 병렬 프로그램일 경우 쓰레드는 자신만의 스택을 가지고 있기 때문에 예외 전파가 제한적이다.
   세밀한 제어를 못하면 std::terminate에 의해 전체 프로세스가 종료될 수 있다.
 
-  1. listing 2.8 예제를 다시 한번 살펴보자 어떤 예외 안정성 문제가 있을까?
-  - 7,9 : 쓰레드를 생성할때 그리고 쓰레드 생성 후 예외가 발생하면서 std::terminate()가 호출될것이다.
-        원하지 않는 결과 및 구현에 따라서 자원 누수도 생길수 있다.
+  1. listing 2.8 예제를 다시 한번 살펴보자 어떤 예외 안정성 문제가 있을까?  
+  - 7,9 : 쓰레드를 생성할때 그리고 쓰레드 생성 후 예외가 발생하면서 std::terminate()가 호출될것이다.  
+        원하지 않는 결과 및 구현에 따라서 자원 누수도 생길수 있다.  
         (9번은 결국  std::accumulate를 호출하는데 간단한 구현이라 예외 안전할것이라 생각되지만
-          인자가 template라 함수 자체에서는 예외 안정성을 보장할수 없어서 그런것 같다.)
-  - thread join도 예외를 던질수 있음. (예를들어 joinable하지 않을 경우)
-  - 생성된 쓰레드도 std::accumulate에서 예외 가능 try catch가 없으므로 std::terminate로 프로세스 종료.
-  - Exception safe한 코드는 아님
-
-  2. 예외 안정성 추가
-  <listing 8.3>
+          인자가 template라 함수 자체에서는 예외 안정성을 보장할수 없어서 그런것 같다.)  
+  - thread join도 예외를 던질수 있음. (예를들어 joinable하지 않을 경우)  
+  - 생성된 쓰레드도 std::accumulate에서 예외 가능 try catch가 없으므로 std::terminate로 프로세스 종료.  
+  - Exception safe한 코드는 아님  
+  
+  2. 예외 안정성 추가  
+  <listing 8.3>  
   이 예제는 std::packaged_task 그리고 std::future를 통해서 구현할 수 있다.  
     - 결과를 전달할 수 있는 경로를 제공해주므로 코드가 좀더 단순해진다.  
     - 예외에 안전하다.  
