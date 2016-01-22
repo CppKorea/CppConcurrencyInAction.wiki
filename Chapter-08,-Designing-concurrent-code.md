@@ -272,13 +272,94 @@ high contention을 야기해서 cache ping pong의 가능성을 높인다.
   - 말 그대로 ILP이므로 processor stall이 발생가능하다. (하자민 라운도로빈에 의해 스캐쥴러 문맥전환할수 있지 않을까??? 아니다 스캐쥴러도 결국에 명령어니 cpu fetch가 되어야 실행 가능할텐데...)
 
 #### 8.2.3 False Sharing
-  캐시 데이터는 캐시라인라고 불리는 메모리 블록에 존재한다. 32,64바이트 크기를 가지데 프로세서에따라 다양하다.
+  캐시 데이터는 캐시라인라고 불리는 메모리 블록 기본단위로 존재한다.
+  32,64바이트 크기를 가지데 프로세서에따라 다양하다.
   - 캐시 fetch 정책은 시간적 또는 공간적 지역성으로 작동한다.  
   - 하지만 캐시라인에 있는 데이터가 점유한 쓰레드와 관련이 없거나 다른 쓰레드에 의해 접근되야 할 경우
-    많은 캐시 미스를 야기한다.
-  -
+    많은 캐시 미스를 야기하고 이는 곧 performance penalty다.
+  - 예를들어 int shared[6] 공유 데이터가 존재하고 각 배열 인덱스를 다른 쓰레드에서 접근되고 수정된다면?
+    (32비트 머신일 경우 24 바이트 배열 크기이고 일반적인 캐시라인 크기보다 작다.)
+    즉, cache ping pong 이고 같은 캐시 라인이 공유되는 상황이지만 실제로는 공유되지 않으므로 false
+    sharing이다.
+  - 세심한 데이터 구조 설계가 필요하다.
+    같은 쓰레드는 같은 캐시라인으로 다른 쓰레드는 다른 캐시라인으로.
+#### 8.2.4 How close is your data? 8.2.5 Oversubscription and excessive task switching
+  - 하나의 쓰레드의 데이터가 메모리에 여기저기 존재한다면? 즉 공간적 지역성(data proximity)이 나쁘다면?
+    동일한 캐시라인에 있을 확률이 떨어진다.
+    많은 cache miss 야기 -> 더 많은 메인 메모리 접근 -> 캐쉬을 비효율적 사용
+  - 반대로 메모리의 데이터가 오밀조밀하게 모여 있다면 동일한 캐시라인에 있을 확률이 높아진다.
+  - 코어 수보다 생성된 프로세스 및 쓰레드의 숫가 클 경우?
+    (특히 많은 쓰레드가 ready-to-run 인 경우, 즉 Oversubscription)
+    코어에 다수의 쓰레드가 할당될 수 있으므로 스캐쥴러에 의한 문맥 전환 발생 가능성 높아짐.
+    비용 : 쓰레드와 쓰레드로 문맥전환 비용 + 캐시라인 transferring인한 성능 저하
+  - 어떻게 해야 할까?
+    데이타 분할을 위해 멀티쓰레드를 생성할 경우 쓰레드 수를 제한하자.
+    테스크를 나눌 경우 신중한 접근이 필요한데, Trade-off도 생각해야 되고 테스트를 나누는 디자인의
+    변경이 필요할수도 있다.
 
-#### 8.2.4 How close is your data?
+### 8.3 Designing data structures for multithreaded performance
+  멀티 쓰레드 프로그램 성능에 신경써야할 3 가지 영향
+    - contention
+    - false sharing
+    - data proximity
 
+### 8.4 동시성 디자인시 추가 고려 사항
+  이제 예외 안정성 및 확장성에 대해 얘기해볼 차례다.
+  확장성
+    - 코어 수에 비례하여 성능도 향상된다.
+  예외 안정성
+    동작의 정확성에 영향을 미친다.
+    - end up with broken invariants
+    - end up with race conditions
+    - undefined termination
+#### 8.4.1 병렬 알고리즘에서 예외 안전성
+  한 시점에 하나의 프로그램(쓰레드)만 실행될 때 예외가 발생하면 그 쓰레드만 정리하면되고 예외를 전파할 수 있지만
+  여러 쓰레드가 실행되는 병렬 프로그램일 경우 쓰레드는 자신만의 스택을 가지고 있기 때문에 예외 전파가 제한적이다.
+  세밀한 제어를 못하면 std::terminate에 의해 전체 프로세스가 종료될 수 있다.
 
-#### 8.2.5 Oversubscription and excessive task switching
+  1. listing 2.8 예제를 다시 한번 살펴보자 어떤 예외 안정성 문제가 있을까?
+  - 7,9 : 쓰레드를 생성할때 그리고 쓰레드 생성 후 예외가 발생하면서 std::terminate()가 호출될것이다.
+        원하지 않는 결과 및 구현에 따라서 자원 누수도 생길수 있다.
+        (9번은 결국  std::accumulate를 호출하는데 간단한 구현이라 예외 안전할것이라 생각되지만
+          인자가 template라 함수 자체에서는 예외 안정성을 보장할수 없어서 그런것 같다.)
+  - thread join도 예외를 던질수 있음. (예를들어 joinable하지 않을 경우)
+  - 생성된 쓰레드도 std::accumulate에서 예외 가능 try catch가 없으므로 std::terminate로 프로세스 종료.
+  - Exception safe한 코드는 아님
+
+  2. 예외 안정성 추가
+  <listing 8.3>
+  이 예제는 std::packaged_task 그리고 std::future를 통해서 구현할 수 있다.
+    - 결과를 전달할 수 있는 경로를 제공해주므로 코드가 좀더 단순해진다.
+    - 예외에 안전하다.
+      - 결과뿐만아니라 예외가 발생했을 경우 예외도 잡아서 전달해준다.
+        쓰레드 테스크에서 예외가 발생하면 future에 의해 catch(?)되어서 get에의해 다시 throw 된다.
+        즉 쓰레드의 예외 안정성을 보장해주고 get에 의해 caller 쓰레드에서 throw 될수 있도록 해준다.
+        한가지, 여러 쓰레드에서 각각의 예외가 발생하는 경우라면 default로 하나의 예외만 전파된다. 모든
+        예외를 잡고 싶다면 std::nested_exception을 쓰면 된다.
+    - 메인에서 첫 쓰레드를 spawn하고 join하는 사이에 예외가 발생했다면 모든 쓰레드가 join하기전에 종료될 수 있다.
+    이 문제는 join_thread와 같은 RAII guard를 구현해서 해결할수 있다.
+```
+class join_threads {
+  std::vector<std::thread>& threads;
+public:
+  explicit join_threads(std::vector<std::thread>& threads_):
+  threads(threads_) {}
+
+  ~join_threads()
+  {
+      for(unsigned long i=0;i<threads.size();++i)
+      { if(threads[i].joinable()) threads[i].join(); }
+  }
+};
+```
+  <listing 8.4>
+
+  3. std::async()를 사용한 예외 안전성
+    - std::async가 알아서 쓰레드 관리를 해준다.
+    - listing 8.5의 예외 안정성
+      - 재귀 함수 호출에서 예외가 발생하면 std::async에서 생성된 future가 예외가 전파되면서 삭제될것이다.
+      그리고 비동기 테스크가 종료될때까지 기다린다.?? (no dangling thread)
+      - 비동기에서 예외를 던지면 future에서 잡힐거고 get()을 통해 rethrow될 것이다.??
+
+#### 8.4.2 확장성과 암달의 법칙
+  
