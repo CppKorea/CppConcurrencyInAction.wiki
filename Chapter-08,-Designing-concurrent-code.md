@@ -381,7 +381,6 @@ public:
     예를들어,  
       GUI 프레임웍은 event driven이고 보통 event loop를 다음과 같이 가진다.  
 
-      ```
       while(true)
       {
           event_data event=get_event();
@@ -389,7 +388,6 @@ public:
             break;
           process(event);
       }
-      ```
 
       하지만 싱글쓰레드에서 롱런 테스크를 처리하면 이벤트 응답성에 문제가 생길수 있다.  
       그래서 이벤트에 대한 테스크 실행을 새로운 쓰레드에서 실행함으로써 응답성을 개선시킬 수 있다.  
