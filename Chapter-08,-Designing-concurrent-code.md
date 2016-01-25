@@ -364,4 +364,35 @@ public:
       - 비동기에서 예외를 던지면 future에서 잡힐거고 get()을 통해 rethrow될 것이다.??
 
 #### 8.4.2 확장성과 암달의 법칙
+    - 병렬화 가능한 부분과 가능하지 않는 부분(직렬)의 비율 그리고 N개 프로세서를 사용해서,
+     성능 이득을 공식화할 수 있다.  
+     <<암달의 법칙>>  
+     - 아무리 프로세서가 많다고 해도 직렬화되는 부분 비율의 역수 만큼만 성능 이득을 볼수 있다.  
+     - 하지만 암달의 법칙이 실 프로그램 환경에 그대로 적용는건 아니다.  
+      - 테스크 의존성으로 인한 지연  
+      - IO Bound Task  
+     - 역으로 생각하면 직렬 처리 비율을 줄이고 테스크 의존으로 인한 지연을 줄이면 성능 개선을 이룰수 있다.    
+     scalability is about 1)reducing the time it takes to perform an action or 2)increasing the amount of data that can be processed in a given time as more processors are added
+     : 1)2)를 확장성 있는 디자인을 위해 고려하자.  
+
+#### 8.4.3 멀티플 쓰레드에서 지연 감추기  
+#### 8.4.4 동시성으로 응답성 개선  
+    쓰레드로 작업을 나눔으로써 응답성을 개선할 수 있다.  
+    예를들어,  
+      GUI 프레임웍은 event driven이고 보통 event loop를 다음과 같이 가진다.  
+      ```
+      while(true)
+      {
+          event_data event=get_event();
+          if(event.type==quit)
+            break;
+          process(event);
+      }
+      ```
+      하지만 싱글쓰레드에서 롱런 테스크를 처리하면 이벤트 응답성에 문제가 생길수 있다.  
+      그래서 이벤트에 대한 테스크 실행을 새로운 쓰레드에서 실행함으로써 응답성을 개선시킬 수 있다.  
+      Concern의 분리!  
+      <<Listing 8.6>>  
+
+### 8.5 실용적인 동시성 코드 디자인  
   
