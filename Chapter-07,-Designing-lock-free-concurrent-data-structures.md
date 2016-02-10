@@ -781,6 +781,8 @@ the waiting thread can help the thread that’s doing the push()
 
 ### MAKING THE QUEUE LOCK - FREE BY HELPING OUT ANOTHER THREAD
 
+In order to restore the lock-free property of the code, you need to find a way for a waiting thread to make progress even if the thread doing the push() is stalled. One way to do this is to help the stalled thread by doing its work for it.
+
 이 경우 완료 되어야 할 것들을 정확히 파악해야 한다. 새로운 dummy 노드는 tail 의 next 포인터가 가리키고, tail 포인터로 갱신되어야 한다. dummy 노드에 대한 것은 모두에게 동일하다. data 를 성공적으로 push 한 쓰레드가 생성한 dummy 노드를 하용하거나 push 를 대기하고 있는 쓰레드중 하나의 dummy 노드를 사용하여도 문제가 없다. 노드의 next 포인터를 atomic 하게 만들면 포인터에 무엇을 가리키게 할때는 compare_exchange_strong() 함수를 사용할수 있다. next 포인터를 설정할때 같은 원본 노드를 아직 참조하고 있는 동안은 tail를 결정 하기 위해서 compare_exchange_weak() 반복을 할수 있다. 그렇지 않으면 누군가 갱신을 하고 시도를 멈추거나 반복을 다시 할수 있다. next 포인터를 읽기 위하여 pop()함수는 조그마한 변경이 필요하다. 다음 listing 에서 확인하자.
 
 Listing 7.20 pop() modified to allow helping on the push() side
