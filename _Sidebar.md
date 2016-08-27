@@ -1,18 +1,18 @@
-# C++ Concurrency in Action
+# Study Wiki
  - [Repository](/CppKorea/CppConcurrencyInAction)
  - [Wiki](/CppKorea/CppConcurrencyInAction/wiki)
 
 ## 번역/정리 🚧 
-  1. [Hello, world of concurrency in Cpp!](/CppKorea/CppConcurrencyInAction/wiki/Chapter-01,-Hello,-world-of-concurrency-in-Cpp!)
+  1. [Hello, Concurrency in Cpp!](/CppKorea/CppConcurrencyInAction/wiki/Chapter-01,-Hello,-world-of-concurrency-in-Cpp!)
   2. [Managing threads](/CppKorea/CppConcurrencyInAction/wiki/Chapter-02,-Managing-threads)
-  3. [Sharing data between threads](/CppKorea/CppConcurrencyInAction/wiki/Chapter-03,-Sharing-data-between-threads)
-  4. [Synchronizing concurrent operations](/CppKorea/CppConcurrencyInAction/wiki/Chapter-04,-Synchronizing-concurrent-operations)
-  5. [The Cpp memory model and operations on atomic types](/CppKorea/CppConcurrencyInAction/wiki/Chapter-05,-The-Cpp-memory-model-and-operations-on-atomic-types)
-  6. [Designing lock based concurrent data structures](/CppKorea/CppConcurrencyInAction/wiki/Chapter-06,-Designing-lock-based-concurrent-data-structures)
-  7. [Designing lock free concurrent data structures](/CppKorea/CppConcurrencyInAction/wiki/Chapter-07,-Designing-lock-free-concurrent-data-structures)
+  3. [Sharing data](/CppKorea/CppConcurrencyInAction/wiki/Chapter-03,-Sharing-data-between-threads)
+  4. [Synchronizing operations](/CppKorea/CppConcurrencyInAction/wiki/Chapter-04,-Synchronizing-concurrent-operations)
+  5. [The memory model & Atomic types](/CppKorea/CppConcurrencyInAction/wiki/Chapter-05,-The-Cpp-memory-model-and-operations-on-atomic-types)
+  6. [Lock based data structures](/CppKorea/CppConcurrencyInAction/wiki/Chapter-06,-Designing-lock-based-concurrent-data-structures)
+  7. [Lock free data structures](/CppKorea/CppConcurrencyInAction/wiki/Chapter-07,-Designing-lock-free-concurrent-data-structures)
   8. [Designing concurrent code](/CppKorea/CppConcurrencyInAction/wiki/Chapter-08,-Designing-concurrent-code)
   9. [Advanced thread management](/CppKorea/CppConcurrencyInAction/wiki/Chapter-09,-Advanced-thread-management)
-  10. [Testing and debugging multithreaded applications](/CppKorea/CppConcurrencyInAction/wiki/Chapter-10,-Testing-and-debugging-multithreaded-applications)
+  10. [Testing and debugging multithread](/CppKorea/CppConcurrencyInAction/wiki/Chapter-10,-Testing-and-debugging-multithreaded-applications)
 
 
 ## 부록 🚧 
